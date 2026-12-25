@@ -10,69 +10,70 @@ import (
 // Card values are on the scale of trick points (a 10 is worth 10).
 type Weights struct {
 	// Declaring. Strength is the trump strength projected to a full hand.
-	DeclareAt    float64 // strength needed while cards are still coming
-	DeclareLast  float64 // strength needed once every card is dealt and nobody has declared
-	DeclareOver  float64 // extra strength needed to override someone
-	DeclareNT    float64 // extra strength needed for no-trump
-	DeclareCount float64 // extra strength per copy shown when choosing
+	DeclareAt    float64 `doc:"strength needed while cards are still coming"`
+	DeclareLast  float64 `doc:"strength needed once every card is dealt and nobody has declared"`
+	DeclareOver  float64 `doc:"extra strength needed to override someone"`
+	DeclareNT    float64 `doc:"extra strength needed for no-trump"`
+	DeclareCount float64 `doc:"extra strength per copy shown when choosing"`
 
 	// Burying.
-	BuryVoid  float64 // worth of each off suit left empty
-	BuryPoint float64 // cost per point buried
-	BuryAce   float64 // cost of burying an off-suit ace
-	BuryHigh  float64 // cost of burying other high off-suit cards
-	BuryPair  float64 // cost of burying from a pair
+	BuryVoid  float64 `doc:"worth of each off suit left empty"`
+	BuryPoint float64 `doc:"cost per point buried"`
+	BuryAce   float64 `doc:"cost of burying an off-suit ace"`
+	BuryHigh  float64 `doc:"cost of burying other high off-suit cards"`
+	BuryPair  float64 `doc:"cost of burying from a pair"`
 
 	// Calling friends.
-	CallRank float64 // worth per rank step
-	CallDead float64 // worth of a dead call
-	CallSame float64 // worth of calling the same card twice
-	CallLen  float64 // worth per card held in the called suit
-	CallHeld float64 // worth per copy of the called card held
-	SoloAt   float64 // go alone from this trump strength
+	CallRank float64 `doc:"worth per rank step"`
+	CallDead float64 `doc:"worth of a dead call"`
+	CallSame float64 `doc:"worth of calling the same card twice"`
+	CallLen  float64 `doc:"worth per card held in the called suit"`
+	CallHeld float64 `doc:"worth per copy of the called card held"`
+	SoloAt   float64 `doc:"go alone from this trump strength"`
 
 	// What a card is worth keeping.
-	KeepTrump float64 // the lowest trump
-	KeepTop   float64 // extra for the big joker, falling off cubically
-	KeepLate  float64 // how much more top trumps are worth near the end
-	KeepBoss  float64 // an off-suit card nobody can beat in its suit
-	KeepHigh  float64 // the highest beatable off-suit card, falling off quadratically
-	KeepPoint float64 // share of its points a point card is worth in hand
-	KeepPair  float64 // cost of breaking a pair or triple
+	KeepTrump float64 `doc:"the lowest trump"`
+	KeepTop   float64 `doc:"extra for the big joker, falling off cubically"`
+	KeepLate  float64 `doc:"how much more top trumps are worth near the end"`
+	KeepBoss  float64 `doc:"an off-suit card nobody can beat in its suit"`
+	KeepHigh  float64 `doc:"the highest beatable off-suit card, falling off quadratically"`
+	KeepPoint float64 `doc:"share of its points a point card is worth in hand"`
+	KeepPair  float64 `doc:"cost of breaking a pair or triple"`
 
 	// Judging a trick.
-	Expect    float64 // points each player still to act adds, per card
-	Tempo     float64 // worth of winning the lead
-	WillBeat  float64 // chance that an enemy who can beat in the suit does
-	WillTrump float64 // chance that an enemy who can trump does, on an empty trick
-	MateHelp  float64 // chance that a teammate takes a trick an enemy is winning
-	VoidGain  float64 // worth of running out of an off suit while holding trumps
-	Throw     float64 // least chance of success to try a throw
+	Expect    float64 `doc:"points each player still to act adds, per card"`
+	Tempo     float64 `doc:"worth of winning the lead"`
+	WillBeat  float64 `doc:"chance that an enemy who can beat in the suit does"`
+	WillTrump float64 `doc:"chance that an enemy who can trump does, on an empty trick"`
+	MateHelp  float64 `doc:"chance that a teammate takes a trick an enemy is winning"`
+	VoidGain  float64 `doc:"worth of running out of an off suit while holding trumps"`
+	Throw     float64 `doc:"least chance of success to try a throw"`
 
 	// Leading.
-	Fish     float64 // landlord leads the called suit to find friends
-	DrawLL   float64 // landlord team leads trumps, per card
-	DrawP    float64 // peasants lead trumps, per card
-	LeadLong float64 // worth per card held in the led off suit
-	LeadMany float64 // worth per extra card in the lead
+	Fish     float64 `doc:"landlord leads the called suit to find friends"`
+	DrawLL   float64 `doc:"landlord team leads trumps, per card"`
+	DrawP    float64 `doc:"peasants lead trumps, per card"`
+	LeadLong float64 `doc:"worth per card held in the led off suit"`
+	LeadMany float64 `doc:"worth per extra card in the lead"`
 
 	// Friends.
-	Reveal     float64 // hidden friend plays a called card
-	RevealRace float64 // extra when somebody else could take the call
-	Doubt      float64 // how much a hidden friend's helpfulness shows their side
-	Pass       float64 // how much following the called suit without the card clears a player
+	Reveal     float64 `doc:"hidden friend plays a called card"`
+	RevealRace float64 `doc:"extra when somebody else could take the call"`
+	Doubt      float64 `doc:"how much a hidden friend's helpfulness shows their side"`
+	Pass       float64 `doc:"how much following the called suit without the card clears a player"`
 }
 
-// Default is the hand-set starting point.
+// Default is the best strategy found so far: hand-set, then tuned by self-play
+// with "ff tune".
 func Default() Weights {
 	return Weights{
-		DeclareAt: 10.5, DeclareLast: 0, DeclareOver: 1, DeclareNT: 1, DeclareCount: 0.3,
+		DeclareAt: 10, DeclareLast: 0, DeclareOver: 1, DeclareNT: 1, DeclareCount: 0.3,
 		BuryVoid: 6, BuryPoint: 0.6, BuryAce: 9, BuryHigh: 3, BuryPair: 3,
-		CallRank: 3, CallDead: 1, CallSame: 0, CallLen: 0.3, CallHeld: 0.5, SoloAt: 99,
-		KeepTrump: 2, KeepTop: 9, KeepLate: 1, KeepBoss: 5, KeepHigh: 2, KeepPoint: 0.5, KeepPair: 1.5,
-		Expect: 1.5, Tempo: 2, WillBeat: 0.8, WillTrump: 0.4, MateHelp: 0.6, VoidGain: 3, Throw: 0.9,
-		Fish: 4, DrawLL: 1, DrawP: -2, LeadLong: 0.2, LeadMany: 0.5,
-		Reveal: 6, RevealRace: 3, Doubt: 0.06, Pass: 0.7,
+		CallRank: 4, CallDead: -1, CallSame: -8, CallLen: -3, CallHeld: -1, SoloAt: 99,
+		KeepTrump: 2, KeepTop: 4.5, KeepLate: 1, KeepBoss: 5, KeepHigh: 2, KeepPoint: 0.5, KeepPair: 3.4,
+		Expect: 1.5, Tempo: 2, WillBeat: 1, WillTrump: 0.4, MateHelp: 0.6, VoidGain: 3, Throw: 0.225,
+		Fish: 4, DrawLL: 2, DrawP: -3, LeadLong: 0.2, LeadMany: 0.5,
+		Reveal: 1.5, RevealRace: 1.5, Doubt: 0.06, Pass: 0.7,
 	}
 }
 
@@ -106,3 +107,6 @@ func (w Weights) With(changes string) (Weights, error) {
 	}
 	return w, nil
 }
+
+// Doc says what a weight means.
+func Doc(i int) string { return reflect.TypeOf(Weights{}).Field(i).Tag.Get("doc") }

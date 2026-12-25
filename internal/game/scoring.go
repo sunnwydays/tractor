@@ -1,5 +1,7 @@
 package game
 
+import "slices"
+
 // Result is a scored round.
 type Result struct {
 	TrickPoints  int    `json:"trickPoints"` // won in tricks by the final peasants
@@ -80,4 +82,28 @@ func (s *State) score(last int8) {
 		}
 	}
 	s.Result = r
+}
+
+// Swing is a round's worth to the landlord team: the levels it gained, or minus
+// the levels the peasants gained. A peasant win without levels counts as half a
+// level, for taking over the deal.
+func (r *Result) Swing() float64 {
+	switch {
+	case r.LandlordWon:
+		return float64(r.Gain)
+	case r.Gain == 0:
+		return -0.5
+	}
+	return -float64(r.Gain)
+}
+
+// OnTeam reports whether a seat ended up on the landlord team.
+func (r *Result) OnTeam(seat int) bool { return slices.Contains(r.Team, seat) }
+
+// SwingFor is Swing seen from one seat.
+func (r *Result) SwingFor(seat int) float64 {
+	if r.OnTeam(seat) {
+		return r.Swing()
+	}
+	return -r.Swing()
 }

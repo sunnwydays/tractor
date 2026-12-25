@@ -103,3 +103,27 @@ func benchRound(b *testing.B, bot Bot) {
 
 func BenchmarkGreedyRound(b *testing.B) { benchRound(b, Greedy{}) }
 func BenchmarkRulesRound(b *testing.B)  { benchRound(b, NewRules(Default())) }
+
+// The search bot must play legal rounds, the same way for the same seed.
+func TestSearchIsLegalAndRepeatable(t *testing.T) {
+	play := func(n int, seed uint64) *game.Result {
+		s := game.NewRound(game.MustConfig(n), seed, nil, 0, 0)
+		b := NewSearch(Default(), 6, seed)
+		for s.Phase != game.Done {
+			a := b.Act(s.View(s.ToAct))
+			if err := s.Apply(&a); err != nil {
+				t.Fatalf("seed %d %v: illegal %+v", seed, s.Phase, a)
+			}
+		}
+		return s.Result
+	}
+	for i := 0; i < 6; i++ {
+		t.Run("", func(t *testing.T) {
+			t.Parallel()
+			a, b := play(7+i%3, uint64(i)), play(7+i%3, uint64(i))
+			if a.Points != b.Points {
+				t.Fatalf("%d points, then %d", a.Points, b.Points)
+			}
+		})
+	}
+}

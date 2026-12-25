@@ -367,5 +367,5 @@ func (v View) sampleDeck(r *rand.Rand, s *State) {
 			s.Hands[p][c]++
 		}
 	}
-	s.Deck = &deck
+	s.Deck, s.Seed = &deck, r.Uint64() // a redeal must not show the real next deck
 }

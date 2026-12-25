@@ -72,7 +72,7 @@ func (r *read) sides() {
 		}
 	}
 	if free > 0 {
-		FriendOdds(v, r.w, free, r.h, &friend)
+		FriendOdds(v, r.w, free, &friend)
 	}
 	for p := 0; p < r.n; p++ {
 		f := friend[p]
@@ -89,7 +89,7 @@ func (r *read) sides() {
 
 // FriendOdds spreads the open calls over the seats that could still fill them,
 // tilted by who helped or hurt the landlord. Seats already set to 1 keep it.
-func FriendOdds(v game.View, w *Weights, free float64, h *game.Hand, friend *[game.MaxPlayers]float64) {
+func FriendOdds(v game.View, w *Weights, free float64, friend *[game.MaxPlayers]float64) {
 	calls := v.Calls()
 	suit := int(v.Ctx().Group[calls[0].Card])
 	known := v.Known()
@@ -294,4 +294,18 @@ func (r *read) spend(p *game.Play, keep *costs) float64 {
 		i += k
 	}
 	return sum
+}
+
+// Suspicion is the chance that each seat is on the landlord team, as the viewing
+// seat sees it.
+func Suspicion(v game.View, w *Weights) []float64 {
+	r := newRead(v, w)
+	out := make([]float64, r.n)
+	for p := range out {
+		out[p] = r.side[p]
+		if !r.ll {
+			out[p] = 1 - out[p]
+		}
+	}
+	return out
 }

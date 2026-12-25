@@ -27,6 +27,9 @@ func (b *Rules) Act(v game.View) game.Action {
 	case game.CallPhase:
 		return top(b.Calls(v))
 	}
+	if p, ok := only(v); ok {
+		return playing(p)
+	}
 	var best Option
 	best.Score = math.Inf(-1)
 	b.eachPlay(v, func(p *game.Play, score float64) {
@@ -35,6 +38,36 @@ func (b *Rules) Act(v game.View) game.Action {
 		}
 	})
 	return best.Action
+}
+
+// only returns the play when there is no choice: the last cards, or a single
+// card type to follow with.
+func only(v game.View) (p game.Play, ok bool) {
+	h := v.Hand()
+	if v.TrickN() == 0 {
+		return p, false
+	}
+	l := v.Lead()
+	if v.HandN(v.Seat) == int(l.N) {
+		for c, k := range h {
+			if k > 0 {
+				p.Add(game.Card(c), int(k))
+			}
+		}
+		return p, true
+	}
+	if l.N > 1 {
+		return p, false
+	}
+	for _, c := range v.Ctx().Cards[l.Suit] {
+		if h[c] > 0 {
+			if p.N > 0 {
+				return p, false
+			}
+			p.Add(c, 1)
+		}
+	}
+	return p, p.N > 0
 }
 
 func top(opts []Option) game.Action {
