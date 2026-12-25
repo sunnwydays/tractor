@@ -283,10 +283,10 @@ func (p *Puzzle) isSide(v game.View) bool {
 		p.Options = append(p.Options, PuzzleOption{strings.TrimSpace(write(&e.Action)), e.Win, e.Points, e.Behind})
 	}
 	// Easy when a clear lead says what to do, hard when it says the opposite.
-	lead := bot.Lead(v)
+	ahead := bot.Lead(v) - bot.Mark(v.Cfg().Players)
 	p.Kind, p.shows = "side", bot.Shows(v, &best[0].Action.Play)
-	p.Rating = 950 + int(250*math.Exp(-math.Abs(float64(lead-50))/40)) + int(300*math.Exp(-gap/0.25))
-	if (lead >= 50) != p.shows {
+	p.Rating = 950 + int(250*math.Exp(-math.Abs(float64(ahead))/40)) + int(300*math.Exp(-gap/0.25))
+	if (ahead >= 0) != p.shows {
 		p.Rating += 450
 	}
 	return true

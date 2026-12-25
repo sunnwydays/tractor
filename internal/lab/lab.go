@@ -34,8 +34,9 @@ var Named = map[string]Strategy{}
 // "search40:BuryVoid=0", where 40 is the number of dealt worlds per decision.
 // "learned" uses its networks for everything, "learned:call+bury" only for those.
 // "think40" is the learned bot that also plays its best ideas out on 40 worlds.
-// "count50" follows the rules, but shows a called card only once the landlord's
-// side is 50 points ahead, and "join40" once it wins at least half of 40 worlds.
+// "count" follows the rules, but shows a called card only once the landlord's
+// side is far enough ahead, "count50" once it leads by 50 points, and "join40"
+// once it wins at least half of 40 worlds.
 // "learned@friend" is learned while its card is called, or in another role of
 // Scope, and the tuned rules otherwise.
 // "told" and "allseeing" cheat: they know the friends, or every hand.
@@ -67,7 +68,7 @@ func Parse(spec string) (Strategy, error) {
 	kind := strings.TrimRight(name, "0123456789")
 	worlds, num := 40, name[len(kind):]
 	if num != "" {
-		if _, err := fmt.Sscan(num, &worlds); err != nil || worlds < 1 {
+		if _, err := fmt.Sscan(num, &worlds); err != nil || worlds < 1 && kind != "count" {
 			return Strategy{}, fmt.Errorf("bad strategy %q", name)
 		}
 	}
@@ -80,10 +81,11 @@ func Parse(spec string) (Strategy, error) {
 		return Strategy{spec, func(seed uint64) bot.Bot { return bot.JoinByTrial(w, worlds, seed) }}, err
 	case "count":
 		w, err := bot.Default().With(changes)
-		if num == "" {
-			worlds = 50
+		mark := bot.Mark
+		if num != "" {
+			mark = func(int) int { return worlds }
 		}
-		return fixed(spec, bot.JoinByCount(w, worlds)), err
+		return fixed(spec, bot.JoinByCount(w, mark)), err
 	case "think":
 		nets, err := bot.Trained().Only(changes)
 		return Strategy{spec, func(seed uint64) bot.Bot { return bot.NewThinker(nets, worlds, seed) }}, err

@@ -67,9 +67,9 @@ func (b *Rules) Dilemma(v game.View) (show, keep Option, ok bool) {
 	return show, keep, !math.IsInf(show.Score, -1) && !math.IsInf(keep.Score, -1)
 }
 
-// Lead is how many points more the landlord and the known friends have taken than
-// everybody else. The points of the seat that asks are left out while it could
-// still join either side.
+// Lead is how many points more the landlord and the known friends have than
+// everybody else, with those on the table for whoever is winning the trick. The
+// points of the seat that asks are left out while it could still join either side.
 func Lead(v game.View) int {
 	known := v.Known()
 	for i := range v.Calls() {
@@ -85,8 +85,20 @@ func Lead(v game.View) int {
 			sum -= v.PointsWon(p)
 		}
 	}
+	if v.TrickN() > 0 {
+		if p, _ := v.Best(); known>>p&1 == 1 {
+			sum += v.TrickPts()
+		} else {
+			sum -= v.TrickPts()
+		}
+	}
 	return sum
 }
+
+// Mark is the lead from which showing a called card pays for the one who holds
+// it, as measured with "ff report -only timing". With 8 players the landlord has
+// three friends and wins most rounds, so there it is enough not to be behind.
+func Mark(players int) int { return [...]int{7: 40, 8: 0, 9: 20}[players] }
 
 // Joiner is the rule bot with a habit that the network came up with by itself.
 // While its called card is open it looks at who is winning, shows the card once
@@ -96,10 +108,10 @@ type Joiner struct {
 	Ahead func(v game.View) bool
 }
 
-// JoinByCount goes by the points taken so far: the landlord is ahead with that
-// much of a lead.
-func JoinByCount(w Weights, lead int) *Joiner {
-	return &Joiner{NewRules(w), func(v game.View) bool { return Lead(v) >= lead }}
+// JoinByCount goes by the points taken so far: the landlord is ahead with a lead
+// of mark, which depends on the number of players.
+func JoinByCount(w Weights, mark func(players int) int) *Joiner {
+	return &Joiner{NewRules(w), func(v game.View) bool { return Lead(v) >= mark(v.Cfg().Players) }}
 }
 
 // JoinByTrial plays the round out on deals that fit what the seat knows: the

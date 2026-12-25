@@ -24,7 +24,7 @@ func bots() map[string]Bot {
 		"daring":    with("DeclareAt=0,DeclareJ=5,DeclareA=-5,SoloAt=20,Hedge=1,Reveal=8,CallLate=20,Throw=0.02"),
 		"learned":   NewLearned(Trained()),
 		"oracle":    &Oracle{with(""), true}, // blind like the others unless it gets an OpenView
-		"counting":  JoinByCount(Default(), 50),
+		"counting":  JoinByCount(Default(), Mark),
 		"trying":    JoinByTrial(Default(), 4, 1),
 	}
 }
@@ -178,7 +178,7 @@ func TestNetworkHasASay(t *testing.T) {
 func TestJoiner(t *testing.T) {
 	met := map[bool]int{}
 	for seed := uint64(0); seed < 150; seed++ {
-		b := JoinByCount(Default(), 50)
+		b := JoinByCount(Default(), Mark)
 		if seed%3 == 0 {
 			b = JoinByTrial(Default(), 20, seed)
 		}
@@ -230,6 +230,14 @@ func TestLead(t *testing.T) {
 	for seat, want := range map[int8]int{0: 90 - 55, 1: 90 - 50, 2: 90 - 60, 3: 90 - 40, 6: 90 - 35} {
 		if got := Lead(s.View(seat)); got != want {
 			t.Errorf("seat %d counts a lead of %d, want %d", seat, got, want)
+		}
+	}
+	// Points on the table count for whoever is winning them.
+	s.Leader, s.ToAct, s.TrickN, s.TrickPts = 3, 0, 4, 30
+	for best, want := range map[int8]int{2: 90 - 55 + 30, 4: 90 - 55 + 30, 5: 90 - 55 + 30, 6: 90 - 55 - 30} {
+		s.BestSeat = best
+		if got := Lead(s.View(0)); got != want {
+			t.Errorf("with seat %d winning the trick the lead is %d, want %d", best, got, want)
 		}
 	}
 }

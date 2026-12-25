@@ -58,7 +58,7 @@ type Showing struct {
 // trick on. The second is the tuned one.
 func StudyShowing(cfg *game.Config, from uint64, n int) []Showing {
 	out := []Showing{{Name: "Hide it", Spec: "rules:Reveal=-25,RevealRace=0"}, {Name: "Wait for a good moment", Spec: "rules"}, {Name: "Play it at once", Spec: "rules:Reveal=15"},
-		{Name: "Join whoever is winning", Spec: "count50"}, {Name: "Play the round out to see who is winning", Spec: "join40"}, {Name: "Play like the network", Spec: "learned"}}
+		{Name: "Join whoever is winning", Spec: "count"}, {Name: "Play the round out to see who is winning", Spec: "join40"}, {Name: "Play like the network", Spec: "learned"}}
 	styles := []Strategy{}
 	for _, x := range out {
 		s, err := Parse(x.Spec)
@@ -139,14 +139,19 @@ type Joining struct {
 type AtLead struct {
 	Lead int `json:"lead"` // to the nearest 20; the first and the last take in everything beyond
 	Effect
-	Chance float64 `json:"chance"` // the landlord team's to win, as far as the player can tell
+	Chance float64 `json:"chance,omitempty"` // the landlord team's to win, as far as the player can tell
 	N      int     `json:"n"`
 }
+
+const leads = 13 // steps of 20 points, from -80 on
+
+func leadAt(k int) int    { return 20*k - 80 }
+func atLead(lead int) int { return max(0, min(leads-1, (lead+80+10)/20)) }
 
 // StudyJoining watches one player among the tuned rules, from the second trick
 // on: before that nobody leads.
 func StudyJoining(cfg *game.Config, specs []string, from uint64, n int) ([]Joining, error) {
-	const step, first, steps, worlds = 20, -80, 13, 40
+	const worlds = 40
 	rules := bot.NewRules(bot.Default())
 	var out []Joining
 	for _, spec := range specs {
@@ -154,10 +159,10 @@ func StudyJoining(cfg *game.Config, specs []string, from uint64, n int) ([]Joini
 		if err != nil {
 			return nil, err
 		}
-		var show, chance [steps]Stat
+		var show, chance [leads]Stat
 		var mu sync.Mutex
 		Parallel(context.Background(), n, 0, func(lo, hi int) {
-			var sh, ch [steps]Stat
+			var sh, ch [leads]Stat
 			for i := lo; i < hi; i++ {
 				seed := from + uint64(i)
 				st := Deal(cfg, seed)
@@ -174,7 +179,7 @@ func StudyJoining(cfg *game.Config, specs []string, from uint64, n int) ([]Joini
 					}
 					a := mine.Act(v)
 					if _, _, ok := rules.Dilemma(v); ok && st.TrickNo > 0 {
-						k := max(0, min(steps-1, (bot.Lead(v)-first+step/2)/step))
+						k := atLead(bot.Lead(v))
 						win, _ := rules.Forecast(v, worlds, 1, rand.New(rand.NewPCG(seed, uint64(st.TrickNo))))
 						sh[k].Add(share(bot.Shows(v, &a.Play)))
 						ch[k].Add(win)
@@ -191,7 +196,7 @@ func StudyJoining(cfg *game.Config, specs []string, from uint64, n int) ([]Joini
 		})
 		j := Joining{Spec: spec}
 		for k, x := range show {
-			j.Show = append(j.Show, AtLead{first + k*step, x.Effect(), chance[k].Mean(), int(x.N)})
+			j.Show = append(j.Show, AtLead{leadAt(k), x.Effect(), chance[k].Mean(), int(x.N)})
 		}
 		out = append(out, j)
 	}

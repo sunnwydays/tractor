@@ -1,4 +1,4 @@
-import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, pct, reasons, signed, sorted, toast, trumpLine } from './table.js';
+import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, markOf, pct, reasons, signed, sorted, toast, trumpLine } from './table.js';
 import { hideTip, hover, spark } from './charts.js';
 
 const save = v => localStorage.setItem('ff.train', JSON.stringify(v));
@@ -143,8 +143,8 @@ export function train(root) {
   const grade = ({ o, good, gain }) => el(`<div class="grade ${good ? 'good' : 'bad'}">${good ? 'Right' : `Costs ${o.behind.toFixed(2)} levels`} <span class="num">${signed(gain, 0)}</span></div>`);
 
   function sided() {
-    const [best, other] = p.options, rule = leadOf(p.state) >= 50 === best.shows, box = balance(p.state);
-    box.append(el(`<div class="dim">${rule ? 'It works here.' : 'This is one of the exceptions.'}</div>`));
+    const [best, other] = p.options, rule = leadOf(p.state) >= markOf(p.state.cfg.players) === best.shows, box = balance(p.state);
+    box.append(el(`<div class="dim">${rule ? 'The rule of thumb works here.' : 'This is one of the exceptions.'}</div>`));
     return [grade(answer), el(`<div style="margin-bottom:12px">${best.shows ? 'Showing' : 'Keeping'} it wins <b>${pct(best.win)}</b> of the time, ${other.shows ? 'showing' : 'keeping'} it ${pct(other.win)}. Both were played out on 1,200 possible deals.</div>`), box, options()];
   }
 
