@@ -26,7 +26,17 @@ type writer struct {
 
 	suspect   int // the player that an aside suspected of being a friend
 	suspicion float64
+
+	knows  int        // how much of the game the reader knows by now
+	before game.State // the last move of a short lesson
 }
+
+// The short lessons leave out what comes later.
+const (
+	tricksOnly = iota
+	trumpsToo
+	everything
+)
 
 // names are the seats as on the Watch page.
 func names(n int) []string {
@@ -40,29 +50,38 @@ func names(n int) []string {
 // Round plays a first round between tuned bots and writes it down. Watch shows
 // the same round for the same seed. Without measured numbers there are no asides.
 func Round(cfg *game.Config, seed uint64, m *Measured) Lesson {
-	w := &writer{cfg: cfg, b: bot.NewRules(bot.Default()), names: names(cfg.Players), met: map[string]bool{}, known: m, asked: map[string]bool{}}
+	w := newWriter(cfg, m, everything)
 	s := game.NewRound(cfg, seed, nil, 0, 0)
 	w.start(s)
 	for s.Phase != game.Done {
-		before := *s
-		a := w.b.Act(s.View(s.ToAct))
-		s.Do(&a)
-		switch a.Kind {
-		case game.Declare:
-			w.declares(&before, s, &a)
-		case game.BuryAll:
-			w.buries(&before, s, &a)
-		case game.CallFriends:
-			w.calls(&before, s, &a)
-		case game.PlayCards:
-			w.plays(&before, s, &a.Play)
-		}
-		if before.Phase == game.Deal && s.Phase == game.Bury {
-			w.settles(s)
-		}
+		w.next(s)
 	}
 	w.ends(s)
 	return Lesson{Names: w.names, Steps: w.steps}
+}
+
+func newWriter(cfg *game.Config, m *Measured, knows int) *writer {
+	return &writer{cfg: cfg, b: bot.NewRules(bot.Default()), names: names(cfg.Players), met: map[string]bool{}, known: m, asked: map[string]bool{}, knows: knows}
+}
+
+// next lets the bots make a move and writes it down.
+func (w *writer) next(s *game.State) {
+	before := *s
+	a := w.b.Act(s.View(s.ToAct))
+	s.Do(&a)
+	switch a.Kind {
+	case game.Declare:
+		w.declares(&before, s, &a)
+	case game.BuryAll:
+		w.buries(&before, s, &a)
+	case game.CallFriends:
+		w.calls(&before, s, &a)
+	case game.PlayCards:
+		w.plays(&before, s, &a.Play)
+	}
+	if before.Phase == game.Deal && s.Phase == game.Bury {
+		w.settles(s)
+	}
 }
 
 // --- steps and what the table looks like -------------------------------------------
@@ -86,7 +105,7 @@ func (w *writer) add(st Step, s *game.State, rules ...string) *Step {
 func (w *writer) look(t *Table, s *game.State) {
 	t.Hands, t.Badges = map[int][][]int{}, map[int]Badge{}
 	for p := range w.names {
-		t.Hands[p] = groups(&s.Hands[p], s)
+		t.Hands[p] = groups(&s.Hands[p], s, w.knows > tricksOnly)
 		note := ""
 		if pts := s.PointsWon[p]; pts > 0 {
 			note = fmt.Sprintf("%d points", pts)
@@ -102,12 +121,23 @@ func (w *writer) look(t *Table, s *game.State) {
 		return
 	}
 	t.Badges[int(s.Landlord)] = Badge{"庄", "Landlord", "gold"}
+	defer func() {
+		if pts := pointsOf(w.laid); pts > 0 && s.Phase >= game.PlayPhase {
+			t.Middle.Lines = append(t.Middle.Lines, fmt.Sprintf("%d points in this trick", pts))
+		}
+	}()
+	if w.knows < trumpsToo {
+		return
+	}
 	for _, c := range s.Ctx.Cards[game.Trump] {
 		t.Marked = append(t.Marked, int(c))
 	}
 	t.Middle.Big = suitName(s.Ctx.Suit) + " is trump"
 	if s.Ctx.Suit == game.NoTrump {
 		t.Middle.Big = "No trump suit"
+	}
+	if w.knows < everything {
+		return
 	}
 	for i, c := range s.Calls[:s.NCalls] {
 		who := "nobody yet"
@@ -118,9 +148,6 @@ func (w *writer) look(t *Table, s *game.State) {
 	}
 	if s.Phase < game.PlayPhase {
 		return
-	}
-	if pts := pointsOf(w.laid); pts > 0 {
-		t.Middle.Lines = append(t.Middle.Lines, fmt.Sprintf("%d points in this trick", pts))
 	}
 	t.Middle.Meter = &Meter{"Peasants", w.loose(s), w.cfg.Rows[3]}
 	t.Pile = Pile{N: w.cfg.Kitty, Name: "buried"}
@@ -148,10 +175,13 @@ func pointsOf(laid []Laid) int {
 }
 
 // groups sorts a hand as a player would hold it: trumps first, then the suits with
-// their colours alternating, high to low.
-func groups(h *game.Hand, s *game.State) [][]int {
+// their colours alternating, high to low. Without trumps, cards stay in the suit
+// that is printed on them.
+func groups(h *game.Hand, s *game.State, trumps bool) [][]int {
 	key := func(c game.Card) (group, order int) {
 		switch {
+		case !trumps && c < game.SmallJoker:
+			return 1 + game.PrintedSuit(c), -game.Rank(c)
 		case s.Ctx != nil:
 			g := int(s.Ctx.Group[c])
 			return (g + 1) % 5, -int(s.Ctx.Order[c])*4 + game.PrintedSuit(c)
@@ -334,12 +364,19 @@ func (w *writer) declares(before, after *game.State, a *game.Action) {
 	say := fmt.Sprintf("%s has drawn %s and shows %s. That is a bid to be the landlord, with %s.", name, what, itThem(&p), suit)
 	switch {
 	case old.Player == before.ToAct:
-		say = fmt.Sprintf("%s has drawn another %s and shows both, which is harder to beat.", name, card(a.Card))
+		say = fmt.Sprintf("%s has drawn another %s and shows %s, which is harder to beat.", name, card(a.Card), map[uint8]string{2: "both", 3: "all three"}[a.Count])
 	case old.Player >= 0:
 		say = fmt.Sprintf("%s shows %s. That beats %s's bid, and now %s.", name, what, w.names[old.Player], would)
 	}
 	w.laid = []Laid{{Seat: int(before.ToAct), Cards: ints(p.Cards())}}
-	st := w.add(Step{Seat: int(before.ToAct), Used: ints(p.Cards()), Say: say, Why: w.whyDeclare(before, a)}, before, "declare")
+	rule := "declare"
+	switch {
+	case old.Player == before.ToAct:
+		rule = "hold"
+	case a.Card >= game.SmallJoker:
+		rule = "notrump"
+	}
+	st := w.add(Step{Seat: int(before.ToAct), Used: ints(p.Cards()), Say: say, Why: w.whyDeclare(before, a)}, before, rule)
 	st.Pile, st.Best = w.deck(before), int(before.ToAct)
 	st.Middle = Middle{Lines: []string{"Highest bid: " + w.names[before.ToAct]}}
 	w.oddsBid(before)
@@ -615,6 +652,18 @@ func (w *writer) takes(before, after *game.State) {
 	w.oddsSettled(after)
 }
 
+// faceUp turns over the buried cards and sets the count of the peasants.
+func (w *writer) faceUp(st *Step, s *game.State, points int) {
+	p := game.PlayOf(s.Buried.List()...)
+	st.Pile = Pile{N: w.cfg.Kitty, Name: "buried", Cards: inOrder(&p, s.Ctx)}
+	for _, c := range st.Pile.Cards {
+		if game.Points(game.Card(c)) == 0 {
+			st.Pile.Faint = append(st.Pile.Faint, c)
+		}
+	}
+	st.Middle.Meter.At = points
+}
+
 // --- the score ----------------------------------------------------------------------------------
 
 func (w *writer) ends(s *game.State) {
@@ -628,19 +677,7 @@ func (w *writer) ends(s *game.State) {
 			rest = append(rest, w.names[p])
 		}
 	}
-	face := func(st *Step) {
-		var p game.Play
-		for _, c := range s.Buried.List() {
-			p.Add(c, 1)
-		}
-		st.Pile = Pile{N: w.cfg.Kitty, Name: "buried", Cards: inOrder(&p, s.Ctx)}
-		for _, c := range st.Pile.Cards {
-			if game.Points(game.Card(c)) == 0 {
-				st.Pile.Faint = append(st.Pile.Faint, c)
-			}
-		}
-		st.Middle.Meter.At = r.Points
-	}
+	face := func(st *Step) { w.faceUp(st, s, r.Points) }
 	say := fmt.Sprintf("The buried cards are turned over: %d points. ", r.KittyPoints)
 	switch {
 	case r.KittyPoints == 0:

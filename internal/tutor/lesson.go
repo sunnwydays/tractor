@@ -7,19 +7,31 @@ import (
 	"encoding/json"
 )
 
-// Book holds the lessons about a game and its rules. The Learn page knows no game
-// at all: what it shows and says is in here.
+// Book holds the lessons about a game, its rules and its words. The Learn page
+// knows no game at all: what it shows and says is in here.
 type Book struct {
+	Title   string   `json:"title"`
+	About   string   `json:"about"`
 	Rules   []Rule   `json:"rules"`
+	Words   []Word   `json:"words"`
 	Ideas   []Idea   `json:"ideas"`
 	Lessons []Lesson `json:"lessons"`
 }
 
 // Rule is one rule in a few sentences.
 type Rule struct {
+	Part string `json:"part,omitempty"` // the heading that begins with it
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Term string `json:"term,omitempty"` // what Chinese players call it
+	Text string `json:"text"`
+}
+
+// Word is an entry of the glossary.
+type Word struct {
+	Name string `json:"name"`
+	Term string `json:"term,omitempty"` // in Chinese
+	Say  string `json:"say,omitempty"`  // how to pronounce that
 	Text string `json:"text"`
 }
 
@@ -32,7 +44,10 @@ type Idea struct {
 
 // Lesson is a list of steps to click or run through.
 type Lesson struct {
+	ID    string   `json:"id"`
 	Title string   `json:"title"`
+	Line  string   `json:"line"`  // for the list of lessons
+	Cover []int    `json:"cover"` // cards to go with it, -1 = face down
 	About string   `json:"about"`
 	More  []Link   `json:"more,omitempty"` // where to go from the last step
 	Names []string `json:"names"`          // by seat
@@ -55,8 +70,17 @@ type Step struct {
 	Used []int  `json:"used,omitempty"` // the cards of the move
 	May  []int  `json:"may,omitempty"`  // card types the seat could choose from
 	Why  *Why   `json:"why,omitempty"`
+	Ask  *Ask   `json:"ask,omitempty"`  // Say is a question then
+	Open []int  `json:"open,omitempty"` // seats whose cards are turned up for this
 	Odds *Odds  `json:"odds,omitempty"` // an aside, for those who want them
 	Table
+}
+
+// Ask are the answers to a question about what lies on the table.
+type Ask struct {
+	Picks []string `json:"picks"`
+	Right int      `json:"right"`
+	Say   string   `json:"say"` // why
 }
 
 // Odds is an aside about chances or strategy: a question to guess at, and how to
@@ -134,11 +158,21 @@ type Badge struct {
 	Color string `json:"color"` // gold or red
 }
 
-// Middle is the text in the middle of the table.
+// Middle is the text in the middle of the table. With rows it is all there is, and
+// nobody sits around it.
 type Middle struct {
+	Rows  []Row    `json:"rows,omitempty"`
 	Big   string   `json:"big,omitempty"`
 	Lines []string `json:"lines,omitempty"`
 	Meter *Meter   `json:"meter,omitempty"`
+}
+
+// Row is a line of cards to explain something with.
+type Row struct {
+	Name  string `json:"name"`
+	Cards []int  `json:"cards,omitempty"`
+	Text  string `json:"text,omitempty"`
+	Mark  bool   `json:"mark,omitempty"` // it is the one that matters
 }
 
 // Meter is a count on its way to a goal.

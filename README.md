@@ -2,7 +2,7 @@
 
 A tool to play, watch and analyze our house version of Finding Friends (找朋友), a Tractor / Shengji variant with 3 decks and 7–9 players.
 
-Learn the game from a round that explains itself, play a match against nine characters with a coach that rates your options, solve positions, watch rounds with every hand and every mind open, and test strategy ideas on thousands of replayed deals. One of the characters is a neural network that taught itself, and it is the strongest player so far.
+Learn the game from short lessons and a round that explains itself, play a match against nine characters with a coach that rates your options, solve positions, watch rounds with every hand and every mind open, and test strategy ideas on thousands of replayed deals. One of the characters is a neural network that taught itself, and it is the strongest player so far.
 
 ```
 go run ./cmd/ff serve -open
@@ -13,7 +13,7 @@ This needs Go 1.23+ and nothing else. It opens http://127.0.0.1:8377, which only
 | Page | What it is for |
 |---|---|
 | Play | A full match on the house rules against characters with a style each. You choose who sits where. The coach is the strongest bot, the network with time to think. It shows your win chance, rates each option, counts cards and guesses who the friends are, with the clues behind each guess. Switch it off and you see the Playbook's advice for your role instead. After a round it reviews your mistakes and shows what the network would have made of your cards. |
-| Learn | For people who have never played: one round step by step, with the rule that applies. Turn any hand face up, and ask why somebody made a move. The reasons are the bot's own. If you want, it also asks you about the chances behind a move, 13 questions in all. |
+| Learn | For people who have never played: nine short lessons on tricks from real rounds, each with a few questions, and then a whole round step by step. Turn any hand face up, and ask why somebody made a move. The reasons are the bot's own. All rules and the Chinese terms can be looked up at any time. If you want, it also asks you about the chances behind a move. |
 | Train | Positions with a clear answer: find the best play or the hidden friend, or decide whether to show your called card or keep it. You and the positions have ratings, as in chess. |
 | Watch | Step through a round trick by trick, with the landlord team's win chance over time. Minds shows who suspects whom. What if changes any decision and plays the round out again. |
 | Matches | Thousands of whole matches from level 3 to A: who wins, how long it takes, and what a level is worth. House rules can be changed. |
@@ -60,7 +60,7 @@ Both reports overwrite the committed file unless you pass `--out`.
 | `go run ./cmd/ff match learned` | Plays whole matches with one such player among the tuned rules. |
 | `go run ./cmd/ff evolve rules learned greedy` | A town in the terminal. |
 | `go run ./cmd/ff puzzles` | Looks for new positions for the Train page. |
-| `go run ./cmd/ff lessons` | Writes the round on the Learn page. `-seed` takes another one, and `-find 3000000` looks for good ones (about a minute). |
+| `go run ./cmd/ff lessons` | Writes the Learn page: the lessons, the rules and the words. `-seed` takes another whole round, and `-find 3000000` looks for good ones (about a minute). `-scenes 60000` looks for the tricks that the short lessons show (a few seconds). |
 | `go run ./cmd/ff report` | Measures everything on the Lab, Playbook and Town pages. `-only findings` redoes one part, `-h` lists them. |
 | `go test ./...` | Runs the Go tests. |
 
@@ -125,7 +125,7 @@ The report commands always use the defaults. To compare variants, call `stats.ro
 | `internal/bot/` | The bots: `Greedy`, the weighted `Rules`, `Search`, and `Learned` with its networks |
 | `internal/learn/` | Self-play training for the networks |
 | `internal/lab/` | Paired experiments, tuning, matches, the town, puzzles and the studies behind the Playbook |
-| `internal/tutor/` | Writes a round down for the Learn page: captions, reasons, rules and chances |
+| `internal/tutor/` | Writes the Learn page: a whole round and the short lessons, with captions, reasons, questions and chances, and the rules and words to look up |
 | `internal/server/`, `web/` | The app |
 | `cmd/ff/` | The command line |
 | `tools/` | Trace exporter for the Go tests |

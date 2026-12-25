@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -316,10 +318,20 @@ func lessons(args []string) error {
 	players := fs.Int("players", 7, "7, 8 or 9")
 	out := fs.String("out", "web/data/learn.json", "file to write")
 	find := fs.Int("find", 0, "look through this many rounds for good ones instead, starting at the seed")
+	scenes := fs.Int("scenes", 0, "look through this many rounds for the tricks that the short lessons need instead")
 	fs.Parse(args)
 	cfg, err := game.NewConfig(*players)
 	if err != nil {
 		return err
+	}
+	if *scenes > 0 {
+		found := tutor.Scenes(cfg, *seed, *scenes, 5)
+		for _, name := range slices.Sorted(maps.Keys(found)) {
+			for _, p := range found[name] {
+				fmt.Printf("%-8s {%d, %d} %4.0f marks\n", name, p.Seed, p.Trick, p.Marks)
+			}
+		}
+		return nil
 	}
 	if *find > 0 {
 		for _, f := range tutor.Find(cfg, *seed, *find, 20) {

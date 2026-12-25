@@ -1,0 +1,40 @@
+package tutor
+
+// words is the glossary: what people say at the table, in English and in Chinese.
+func words() []Word {
+	return []Word{
+		{"Always trump", "常主", "cháng zhǔ", "The cards that are trumps in every round: the jokers and the 2s."},
+		{"Bid", "亮主", "liàng zhǔ", "Showing a card of your level during the deal, to become the landlord and to choose the trump suit."},
+		{"Big joker", "大王", "dà wáng", "The highest card of all. There are three of them, and the small jokers come next."},
+		{"Burying", "扣底", "kòu dǐ", "Putting cards back face down after taking the kitty. Only the landlord does that, and nobody else sees them."},
+		{"Call", "找朋友", "zhǎo péngyou", "Naming the cards that make somebody a friend, such as the first A♠. It also gave this game its name, Finding Friends."},
+		{"Dead or alive", "死 / 活", "sǐ / huó", "A dead call names all copies that the landlord doesn't have, so each of them makes a friend. With a call that is alive, there may be copies left over."},
+		{"Digging up the kitty", "抠底", "kōu dǐ", "Winning the last trick as a peasant. The buried points then count twice or even more."},
+		{"Following", "跟牌", "gēn pái", "Playing cards of the suit that was led. You have to, as long as you have some."},
+		{"Friend", "朋友", "péngyou", "Somebody who plays a called card and so belongs to the landlord's side."},
+		{"Holding", "加固", "jiā gù", "Showing one more copy of the card you have bid with, so that others need more to beat it."},
+		{"Kitty", "底牌", "dǐ pái", "The cards that are left after the deal. The landlord takes them and buries as many. Others say the bottom."},
+		{"Landlord", "庄家", "zhuāng jiā", "Whoever has made the highest bid. The landlord takes the kitty, calls the friends and leads the first trick. Others say dealer or declarer."},
+		{"Lead", "领出", "lǐng chū", "The first play of a trick. It decides the suit and how many cards everybody plays."},
+		{"Level", "级", "jí", "How far you have come in the whole game, from 3 up to A. A round with the landlord at level 3 is called “打三” (dǎ sān)."},
+		{"Level cards", "级牌", "jí pái", "The cards of the landlord's level, such as all 3s in the first round. All of them are trumps, whatever their suit."},
+		{"No trump suit", "无主", "wú zhǔ", "A round in which only the jokers, the 2s and the level cards are trumps."},
+		{"Outbidding", "反主", "fǎn zhǔ", "Beating somebody's bid with more copies, or with two equal jokers."},
+		{"Pair", "对子", "duì zi", "Two identical cards, in number and in suit. K♣ and K♠ are not a pair."},
+		{"Peasants", "闲家", "xián jiā", "Everybody who isn't on the landlord's side. Only their points are counted. Others say opponents."},
+		{"Plain suit", "副牌", "fù pái", "Cards that aren't trumps."},
+		{"Point cards", "分牌", "fēn pái", "The 5s, 10s and kings, the only cards that are worth points."},
+		{"Shengji", "升级", "shēng jí", "“Going up levels”, the family of games that this one belongs to."},
+		{"Small joker", "小王", "xiǎo wáng", "The second highest card, right below the big joker."},
+		{"Suit", "花色", "huā sè", "♠, ♥, ♣ or ♦. In play, all trumps together count as one more suit."},
+		{"Taking over", "上台", "shàng tái", "What the peasants do when they win: in the next round, only they may bid."},
+		{"Three of a kind", "三张", "sān zhāng", "Three identical cards. With three decks, that is all there are of a card."},
+		{"Throw", "甩牌", "shuǎi pái", "Leading several strong cards of one suit at once, because nobody can beat them."},
+		{"Throwing away", "垫牌", "diàn pái", "Playing a card of another suit because you have none of the one that was led. It can't win. Others say discarding."},
+		{"Tractor", "拖拉机", "tuō lā jī", "Two or more pairs in a row, such as 6♣ 6♣ 7♣ 7♣. Many people call the whole game that."},
+		{"Trick", "一圈", "yì quān", "One turn around the table, in which everybody plays as many cards as were led."},
+		{"Trumping", "毙牌", "bì pái", "Playing trumps on another suit because you have none of it left. That wins, unless somebody trumps higher. Others say ruffing."},
+		{"Trumps", "主牌", "zhǔ pái", "The strongest cards: the trump suit, the jokers, the 2s and the level cards."},
+		{"Void", "断门", "duàn mén", "Having no card left of a suit. From then on you can trump it."},
+	}
+}

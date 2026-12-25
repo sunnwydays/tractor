@@ -1,23 +1,39 @@
 import { card, cardName, el, place, toast, TRUMP } from './table.js';
 import { columns, hideTip } from './charts.js';
 import { idea, oddsOn, setOdds } from './odds.js';
+import { book, contents, link, lookup, para, progress, reached, rear, rich } from './book.js';
 
-// Learn shows a lesson step by step: the table, one sentence, and whatever the
-// reader asks for. It knows cards but no game. All it says is in data/learn.json,
-// written by internal/tutor, so it works without the server.
+// Learn shows the list of lessons, or one of them step by step: the table, one
+// sentence, and whatever the reader asks for. It knows cards but no game. All it
+// says is in data/learn.json, written by internal/tutor, so it works without the server.
 export function learn(root, query) {
-  let alive = true, book, lesson, names, steps = [], at = 0, timer = null;
-  let all = false, why = false;
-  let fresh = false, turned = null; // what to animate in the next draw: the last play, one hand or 'all'
-  const parts = []; // { name, from }
-  const open = new Set(); // seats whose cards lie face up
-  const met = new Set(); // rules that have been on the page
-  const guesses = {}; // step -> answer picked
+  let leave = () => {}, alive = true;
+  book().then(b => {
+    if (!alive) return;
+    const k = b.lessons.findIndex(l => l.id === query.get('lesson'));
+    leave = k < 0 ? contents(root, b) : play(root, b, k, +query.get('step') || 1);
+  }).catch(e => toast(e.message));
+  return () => { alive = false; leave(); };
+}
+
+function play(root, book, k, from) {
+  const lesson = book.lessons[k], after = book.lessons[k + 1], names = lesson.names, steps = whole(lesson);
+  const parts = steps.flatMap((s, i) => (s.part ? [{ name: s.part, from: i }] : [])), asked = steps.flatMap((s, i) => (s.odds ? [i] : []));
+  let at = Math.max(0, Math.min(steps.length - 1, from - 1)), timer = null;
+  let why = false, look = null; // what the reader has opened
+  let fresh = false; // whether the last play is new on the table
+  let faces = new Set(); // seats whose cards lay face up in the last draw
+  const own = new Map(); // seat -> whether the reader wants its cards face up
+  const met = new Set(); // rules that have been on the page, or in a lesson that is done
+  const answers = {}, guesses = {}; // step -> answer picked, to the lesson's questions and to those about the odds
+  const { done } = progress();
+  done.forEach(id => book.lessons.find(l => l.id === id)?.steps.forEach(s => met.add(s.rule)));
   const page = el(`<div class="play learn">
-    <section class="stage"><div class="felt"></div><div class="status"></div>
-      <div class="tell"><div class="parts"><b></b><div class="track"></div></div><p class="line" aria-live="polite"></p></div>
-      <div class="bar"><span class="go"><button class="back" title="Left arrow key">Back</button><button class="main next" title="Right arrow key">Next</button><button class="ask" aria-pressed="false">Why?</button></span>
-        <span class="more"><button class="run">Run</button><select aria-label="Speed"><option value=".6">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select><button class="skip"></button><button class="all" aria-pressed="false">Show all hands</button></span></div>
+    <section class="stage"><div class="head"><a href="#learn">‹ All lessons</a><b>${lesson.title}</b></div>
+      <div class="felt"></div><div class="status"></div>
+      <div class="tell ${steps.some(s => s.ask) ? 'asks' : ''}"><div class="parts"><b></b><div class="track"></div></div><p class="line" aria-live="polite"></p><div class="quiz"></div></div>
+      <div class="bar"><span class="go"><button class="back" title="Left arrow key">Back</button><button class="main next" title="Right arrow key"></button><button class="ask" aria-pressed="false">Why?</button><button class="rules" aria-pressed="false" title="Look up a rule or a word">Rules</button></span>
+        <span class="more"><button class="run">Run</button><select aria-label="Speed"><option value=".6">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select><button class="skip"></button><button class="all" aria-pressed="false"></button></span></div>
       <div class="fans"></div></section>
     <aside class="side"></aside></div>`);
   const $ = s => page.querySelector(s);
@@ -25,8 +41,8 @@ export function learn(root, query) {
 
   // --- moving through the steps --------------------------------------------------
 
-  const part = i => parts.findLastIndex(p => p.from <= i);
-  const asks = i => oddsOn() && steps[i].odds && guesses[i] === undefined;
+  const part = i => parts.findLastIndex(p => p.from <= i), last = () => at === steps.length - 1;
+  const waits = i => (steps[i].ask && answers[i] === undefined) || (oddsOn() && steps[i].odds && guesses[i] === undefined);
 
   function go(i, running) {
     i = Math.max(0, Math.min(steps.length - 1, i));
@@ -34,11 +50,12 @@ export function learn(root, query) {
     if (!running) stop();
     fresh = i === at + 1;
     at = i;
-    // Running stops for whatever is new, so that there is time to read it.
-    if (running && (asks(at) || (steps[at].new && !met.has(steps[at].rule)))) stop('Go on');
-    if (at === steps.length - 1) stop();
+    own.forEach((yes, p) => yes || own.delete(p)); // turned down is only for a hand that a step turns up
+    // Running stops for whatever is new and for questions, so that there is time to think.
+    if (running && (waits(at) || (steps[at].new && !met.has(steps[at].rule)))) stop('Go on');
+    if (last()) stop();
     draw();
-    history.replaceState(null, '', `#learn?step=${at + 1}`);
+    history.replaceState(null, '', link(lesson, at + 1));
     if (timer) tick();
   }
 
@@ -50,34 +67,43 @@ export function learn(root, query) {
 
   function tick() { // waits as long as it takes to read what is there
     const s = steps[at], y = why && s.why ? [...s.why.because, ...(s.why.knew ?? []), s.why.instead?.say ?? ''] : [];
+    const more = [s.ask?.say ?? '', ...(s.middle.rows ?? []).map(r => r.name + (r.text ?? ''))];
     clearTimeout(timer);
-    timer = setTimeout(() => go(at + 1, true), (900 + 48 * [s.say, ...y].join('').length) / $('select').value);
+    timer = setTimeout(() => go(at + 1, true), (900 + 48 * [s.say, ...y, ...more].join('').length) / $('select').value);
   }
 
-  $('.next').onclick = () => (at === steps.length - 1 ? go(0) : go(at + 1));
+  $('.next').onclick = () => { if (last()) location.hash = after ? link(after) : '#learn'; else go(at + 1); };
   $('.back').onclick = () => go(at - 1);
   $('.skip').onclick = () => go(parts[part(at) + 1].from);
   $('.run').onclick = () => {
     if (timer) return stop();
-    if (at === steps.length - 1) go(0);
+    if (last()) go(0);
     tick();
     $('.run').textContent = 'Pause';
   };
+  // Below the table on a phone, what the reader asks for has to come into sight.
+  const reveal = (what, block) => side.querySelector(what)?.scrollIntoView({ block, behavior: 'smooth' });
   $('.ask').onclick = () => {
-    why = !why;
+    why = !why || !!look;
+    closeLook();
     stop();
     draw();
-    side.querySelector('.why')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // on a phone it is further down
+    reveal('.why', 'nearest');
   };
+  $('.rules').onclick = () => {
+    if (look) closeLook(); else look = lookup(book);
+    stop();
+    draw();
+    reveal('.look', 'start');
+  };
+  function closeLook() { look?.leave(); look = null; }
   $('.all').onclick = () => {
-    all = !all;
-    open.clear();
-    if (all) names.forEach((_, p) => open.add(p));
-    turned = 'all';
+    const all = names.every((_, p) => up(p));
+    names.forEach((_, p) => own.set(p, !all));
     draw();
   };
   function onKey(e) {
-    if (!steps.length || e.target.closest('select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest('select, input') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowRight') go(e.shiftKey ? parts[part(at) + 1]?.from ?? steps.length - 1 : at + 1);
     else if (e.key === 'ArrowLeft') go(e.shiftKey ? parts[Math.max(0, part(at) - (parts[part(at)].from === at ? 1 : 0))].from : at - 1);
     else return;
@@ -86,26 +112,29 @@ export function learn(root, query) {
 
   // --- the table ---------------------------------------------------------------------
 
+  const up = p => own.get(p) ?? !!steps[at].open?.includes(p);
+
   // hand is what a seat holds: before a move, with the cards of the move raised.
   function hand(p) {
-    const s = steps[at], now = s.hands[p] ?? [], size = h => h.reduce((n, g) => n + g.length, 0);
+    const s = steps[at], now = s.hands[p] ?? [], sum = h => h.flat().sort((a, b) => a - b).join();
     if (s.seat !== p || !s.used) return { groups: now, up: [] };
     const before = steps[at - 1]?.hands[p] ?? [];
-    return size(before) > size(now) ? { groups: before, up: s.used, may: s.may } : { groups: now, up: s.used };
+    if (sum(before) === sum([...now, s.used])) return { groups: before, up: s.used, may: s.may };
+    return { groups: s.may ? [s.used, ...now] : now, up: s.used, may: s.may }; // a lesson may begin in the middle of a round
   }
 
   function fan(p, st) {
     let room = 0.58; // the width of the fan, in cards
-    const h = hand(p), up = [...h.up], shown = open.has(p), e = el(`<div class="fan ${shown ? 'face' : ''} ${turned === p || turned === 'all' ? 'turned' : ''}"></div>`);
+    const h = hand(p), used = [...h.up], shown = up(p), e = el(`<div class="fan ${shown ? 'face' : ''} ${shown === faces.has(p) ? '' : 'turned'}"></div>`);
     h.groups.forEach((g, k) => g.forEach((c, i) => {
-      if (!shown) return e.append(el('<i class="rear"></i>'));
+      if (!shown) return e.append(el(rear));
       const x = card(c, st);
       x.title = cardName(c);
       if (k && !i) x.classList.add('gap');
       if (g[i + 1] === c) x.classList.add('twin');
       room += g[i - 1] === c ? 0.16 : k && !i ? 0.6 : 0.42;
-      const j = up.indexOf(c);
-      if (j >= 0) { up.splice(j, 1); x.classList.add('up'); } else if (h.may && !h.may.includes(c)) x.classList.add('no');
+      const j = used.indexOf(c);
+      if (j >= 0) { used.splice(j, 1); x.classList.add('up'); } else if (h.may && !h.may.includes(c)) x.classList.add('no');
       e.append(x);
     }));
     e.style.setProperty('--room', room.toFixed(2));
@@ -118,26 +147,27 @@ export function learn(root, query) {
   function drawTable(s) {
     const n = names.length, st = marks(s);
     const way = p => place(p, n, 1, 1).map(v => (v - 50).toFixed(3)); // from the middle, the distances are in the stylesheet
-    felt.replaceChildren(middle(s, st));
-    $('.status').replaceChildren(middle(s, st));
     $('.fans').replaceChildren();
+    $('.status').replaceChildren();
+    felt.classList.toggle('board', !!s.middle.rows);
+    if (s.middle.rows) return felt.replaceChildren(...s.middle.rows.map(r => row(r, st)));
+    felt.replaceChildren(middle(s, st));
+    $('.status').append(middle(s, st));
     names.forEach((name, p) => {
       const [x, y] = way(p), b = s.badges[p], held = (s.hands[p] ?? []).flat().length;
-      const pod = el(`<button class="pod ${s.seat === p ? 'turn' : ''}" aria-pressed="${open.has(p)}" title="${open.has(p) ? `Turn ${name}'s cards face down` : `Look at ${name}'s cards`}">
+      const pod = el(`<button class="pod ${s.seat === p ? 'turn' : ''}" ${held ? `aria-pressed="${up(p)}" title="${up(p) ? `Turn ${name}'s cards face down` : `Look at ${name}'s cards`}"` : 'aria-disabled="true"'}>
         <span class="who">${name}${b ? `<span class="badge ${b.color === 'red' ? 'friend' : ''}" title="${b.name}">${b.mark}<span> ${b.name}</span></span>` : ''}</span>
         <span class="sub num">${held ? `<span>${held} card${held > 1 ? 's' : ''}</span>` : ''}${s.notes[p] ? `<span>${s.notes[p]}</span>` : ''}</span></button>`);
       const seat = el(`<div class="seat ${x < -0.5 ? 'west' : x > 0.5 ? 'east' : ''}" style="--x:${x};--y:${y}"></div>`);
       seat.append(pod, fan(p, st));
       seat.onclick = e => {
         if (!held) return;
-        open.has(p) ? open.delete(p) : open.add(p);
-        all = open.size === n;
-        turned = p;
+        own.set(p, !up(p));
         draw();
         if (!e.detail) felt.querySelectorAll('.pod')[p].focus(); // it was the keyboard
       };
       felt.append(seat);
-      if (open.has(p) && held) {
+      if (up(p) && held) {
         const line = el(`<div class="line"><b>${name}</b></div>`);
         line.append(fan(p, st));
         $('.fans').append(line);
@@ -152,8 +182,17 @@ export function learn(root, query) {
     });
   }
 
+  // row is one line of a board: cards to explain something with, without anybody around.
+  function row(r, st) {
+    const cards = r.cards ?? [], e = el(`<div class="line ${r.mark ? 'on' : ''}"><b>${rich(r.name)}</b><div class="row ${cards.length > 6 ? 'long' : ''}" style="--n:${cards.length}"></div><span>${rich(r.text ?? '')}</span></div>`);
+    cards.forEach(c => e.children[1].append(card(c, st)));
+    return e;
+  }
+
+  // The middle is on both the table and the strip next to it. With "on", the stylesheet
+  // takes it off a table that is too small for it.
   function middle(s, st) {
-    const m = s.middle, e = el(`<div class="mid ${m.meter ? 'on' : ''}"></div>`);
+    const m = s.middle, e = el(`<div class="mid ${m.meter || m.big || (m.lines && s.trick.length && !s.pile.n) ? 'on' : ''}"></div>`);
     if (m.big) e.append(el(`<div class="big">${rich(m.big)}</div>`));
     (m.lines ?? []).forEach(t => e.append(el(`<div class="calls num">${rich(t)}</div>`)));
     if (m.meter) e.append(el(`<div class="goal"><div class="calls num">${m.meter.name} <b>${m.meter.at}</b> of ${m.meter.of}</div><div class="meter"><i style="width:${Math.min(100, (100 * m.meter.at) / m.meter.of)}%"></i></div></div>`));
@@ -163,20 +202,31 @@ export function learn(root, query) {
       e.append(r);
     } else if (s.pile.n) {
       const layers = Math.min(7, 2 + Math.floor(s.pile.n / 20));
-      e.append(el(`<div class="pile ${m.big ? 'small' : ''}"><span>${'<i class="rear"></i>'.repeat(layers)}</span><div class="calls num">${s.pile.n} ${s.pile.name}</div></div>`));
+      e.append(el(`<div class="pile ${m.big ? 'small' : ''}"><span>${rear.repeat(layers)}</span><div class="calls num">${s.pile.n} ${s.pile.name}</div></div>`));
     }
     return e;
   }
 
   // --- the words -------------------------------------------------------------------------
 
-  // rich shows cards within a sentence as small cards.
-  const rich = t => t.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`).replaceAll("'", '’').replace(/(10|[2-9JQKA])?([♠♥♣♦])/g, (_, r, s) => {
-    const red = '♥♦'.includes(s);
-    return r ? `<span class="chit ${red ? 'red' : ''}">${r}${s}</span>` : red ? `<span class="sred">${s}</span>` : s;
-  });
-  const para = (t, cls = '') => el(`<p class="${cls}">${rich(t)}</p>`);
   const lower = t => t[0].toLowerCase() + t.slice(1);
+
+  // picks are the answers to a question, and once there is one, which was right.
+  function picks(q, picked, choose) {
+    const list = el('<div class="picks"></div>');
+    q.picks.forEach((t, i) => {
+      const b = el(`<button class="${picked === undefined ? '' : i === q.right ? 'right' : i === picked ? 'wrong' : ''}" ${picked === undefined ? '' : 'disabled'}>${rich(t)}</button>`);
+      b.onclick = e => { choose(i); stop(); draw(); if (!e.detail) $('.next').focus(); };
+      list.append(b);
+    });
+    return list;
+  }
+
+  function drawQuiz(s) {
+    const q = $('.quiz'), picked = answers[at];
+    q.replaceChildren();
+    if (s.ask) q.append(picks(s.ask, picked, i => { answers[at] = i; }), para(s.ask.say, picked === undefined ? 'later' : ''));
+  }
 
   function drawWhy(s) {
     const e = el(`<section class="why"><h3><span>${s.why ? `Why did ${names[s.seat]} do that?` : 'Why?'}</span><button>Hide</button></h3></section>`);
@@ -203,8 +253,7 @@ export function learn(root, query) {
     const on = oddsOn(), about = o => book.ideas.find(x => x.id === o.idea);
     const e = el(`<section class="odds"><h3>The odds <button aria-pressed="${on}">${on ? 'On' : 'Off'}</button></h3></section>`);
     e.querySelector('button').onclick = () => { setOdds(!on); side.querySelector('.odds button').focus(); };
-    const asked = steps.map((x, i) => (x.odds ? i : -1)).filter(i => i >= 0);
-    if (!on) { e.append(para(`${asked.length} short questions about chances and strategy, answered with the cards on this table.`, 'dim')); return e; }
+    if (!on) { e.append(para(`${asked.length > 1 ? `${asked.length} short questions` : 'A short question'} about chances and strategy, answered with the cards of this lesson.`, 'dim')); return e; }
     const row = el('<div class="dots"></div>');
     asked.forEach(i => {
       const o = steps[i].odds, g = guesses[i], name = about(o).name;
@@ -216,7 +265,7 @@ export function learn(root, query) {
     const o = s.odds;
     if (!o) {
       const next = asked.find(i => i > at && guesses[i] === undefined) ?? asked.find(i => guesses[i] === undefined);
-      if (next === undefined) e.append(para('You have answered all of them.', 'dim'));
+      if (next === undefined) e.append(para(asked.length > 1 ? 'You have answered all of them.' : 'You have answered it.', 'dim'));
       else {
         const b = el(`<button>Next question: ${lower(parts[part(next)].name)}</button>`);
         b.onclick = () => go(next);
@@ -226,13 +275,7 @@ export function learn(root, query) {
     }
     e.append(para(o.ask, 'q'));
     const picked = guesses[at];
-    const list = el('<div class="picks"></div>');
-    o.picks.forEach((t, i) => {
-      const b = el(`<button class="${picked === undefined ? '' : i === o.right ? 'right' : i === picked ? 'wrong' : ''}" ${picked === undefined ? '' : 'disabled'}>${rich(t)}</button>`);
-      b.onclick = () => { guesses[at] = i; draw(); };
-      list.append(b);
-    });
-    e.append(list);
+    e.append(picks(o, picked, i => { guesses[at] = i; }));
     if (picked === undefined) return e;
     const work = el('<ol></ol>');
     o.work.forEach(t => work.append(el(`<li>${rich(t)}</li>`)));
@@ -257,50 +300,52 @@ export function learn(root, query) {
       bar.style.width = `${100 * Math.max(0, Math.min(1, (at + 1 - from) / (to - from)))}%`;
     });
     $('p.line').innerHTML = rich(s.say);
+    $('.stage').classList.toggle('asking', !!s.ask);
+    drawQuiz(s);
     $('.back').disabled = at === 0;
-    $('.next').textContent = at === steps.length - 1 ? 'Start again' : 'Next';
+    $('.next').textContent = !last() ? 'Next' : after ? 'Next lesson' : 'All lessons';
     $('.skip').hidden = k === parts.length - 1;
     if (parts[k + 1]) $('.skip').innerHTML = `<span>Skip to </span>${lower(parts[k + 1].name)}`;
     $('.ask').disabled = !s.why && !why;
-    $('.ask').setAttribute('aria-pressed', why);
+    $('.ask').setAttribute('aria-pressed', why && !look);
+    $('.rules').setAttribute('aria-pressed', !!look);
+    const all = names.every((_, p) => up(p));
     $('.all').innerHTML = `<span>${all ? 'Hide' : 'Show'} </span>all hands`;
     $('.all').setAttribute('aria-pressed', all);
-    side.replaceChildren();
-    if (why) side.append(drawWhy(s));
-    if (at === 0) side.append(el(`<section><h3>${lesson.title}</h3><p>${rich(lesson.about)}</p><p>Click your way through it or let it run. Click a player to look at their cards. And whenever a move puzzles you, ask why.</p></section>`));
-    side.append(drawRule(s));
-    if (at === steps.length - 1) (lesson.more ?? []).forEach(l => side.append(el(`<a class="onward" href="${l.to}">${l.text}</a>`)));
-    side.append(drawOdds(s));
+    $('.all').disabled = !!s.middle.rows || !Object.values(s.hands).flat(2).length;
+    faces = new Set(names.map((_, p) => p).filter(up));
     met.add(s.rule);
     fresh = false;
-    turned = null;
+    reached(lesson, at + 1);
+    if (look) { if (side.firstChild !== look) side.replaceChildren(look); return; }
+    side.replaceChildren();
+    if (why) side.append(drawWhy(s));
+    if (at === 0 && (lesson.about || !done.length)) {
+      const e = el(`<section><h3>${lesson.about ? lesson.title : 'How this works'}</h3></section>`);
+      if (lesson.about) e.append(para(lesson.about));
+      e.append(para('Click your way through it or let it run. Click a player to look at their cards. Whenever a move puzzles you, ask why. And under Rules you can look anything up.'));
+      side.append(e);
+    }
+    side.append(drawRule(s));
+    if (last()) [...(lesson.more ?? []), ...(after ? [{ text: `Next: ${after.title}`, to: link(after) }] : [])].forEach(l => side.append(el(`<a class="onward" href="${l.to}">${l.text}</a>`)));
+    if (asked.length) side.append(drawOdds(s));
   }
 
-  // Of the table, the file has only what changes from one step to the next.
-  function whole(l) {
-    let t = { hands: {} };
-    return l.steps.map(s => {
-      const now = { ...t, hands: { ...t.hands, ...s.hands } };
-      for (const k of ['trick', 'best', 'pile', 'badges', 'notes', 'middle', 'marked']) if (k in s) now[k] = s[k];
-      t = now;
-      return { ...s, ...now };
-    });
-  }
-
-  fetch('data/learn.json').then(r => r.json()).then(b => {
-    if (!alive) return;
-    book = b;
-    lesson = b.lessons[0];
-    names = lesson.names;
-    steps = whole(lesson);
-    steps.forEach((s, i) => { if (s.part) parts.push({ name: s.part, from: i }); });
-    parts.forEach(p => { const x = el(`<button title="${p.name}" aria-label="${p.name}"><i></i></button>`); x.onclick = () => go(p.from); $('.track').append(x); });
-    at = Math.max(0, Math.min(steps.length - 1, (+query.get('step') || 1) - 1));
-    root.append(page);
-    draw();
-  }).catch(e => toast(e.message));
-  const onOdds = () => { if (steps.length) draw(); };
+  parts.forEach(p => { const x = el(`<button title="${p.name}" aria-label="${p.name}"><i></i></button>`); x.onclick = () => go(p.from); $('.track').append(x); });
+  root.append(page);
+  draw();
   addEventListener('keydown', onKey);
-  addEventListener('odds', onOdds);
-  return () => { alive = false; stop(); hideTip(); removeEventListener('keydown', onKey); removeEventListener('odds', onOdds); };
+  addEventListener('odds', draw);
+  return () => { stop(); closeLook(); hideTip(); removeEventListener('keydown', onKey); removeEventListener('odds', draw); };
+}
+
+// Of the table, the file has only what changes from one step to the next.
+function whole(lesson) {
+  let t = { hands: {} };
+  return lesson.steps.map(s => {
+    const now = { ...t, hands: { ...t.hands, ...s.hands } };
+    for (const k of ['trick', 'best', 'pile', 'badges', 'notes', 'middle', 'marked']) if (k in s) now[k] = s[k];
+    t = now;
+    return { ...s, ...now };
+  });
 }

@@ -470,7 +470,7 @@ func (t *thought) shows(p *game.Play) {
 		}
 		text := fmt.Sprintf("The %s is a called card. With it %s joins %s's side for all to see.", card(c.Card), t.name, l)
 		if un[c.Card] > 0 {
-			text += fmt.Sprintf(" Waiting would be risky, because somebody else could play a %s first.", card(c.Card))
+			text += fmt.Sprintf(" Waiting would be risky, because somebody else could play %s first.", oneOf(c.Card))
 		}
 		t.say(text, claim{part: bot.PartShow})
 		return
@@ -629,7 +629,7 @@ func (t *thought) role() string {
 				known = append(known, t.names[at])
 			}
 			if t.h[c.Card] > 0 && at != me {
-				late, first = card(c.Card), t.names[at]
+				late, first = oneOf(c.Card), t.names[at]
 			}
 		}
 	}
@@ -663,7 +663,7 @@ func (t *thought) role() string {
 		}
 	}
 	if late != "" {
-		return fmt.Sprintf("%s has a %s too, but %s's came first. So %s is a peasant after all.", t.name, late, first, t.name)
+		return fmt.Sprintf("%s has %s too, but %s's came first. So %s is a peasant after all.", t.name, late, first, t.name)
 	}
 	return fmt.Sprintf("%s has no %s. So %s can't be a friend and plays against %s.", t.name, list(open, "and no"), t.name, l)
 }

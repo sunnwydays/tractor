@@ -14,6 +14,7 @@ Rules: `game_rules.md` (lines marked `[?]` are open, don't treat them as settled
 - Numbers on the pages are measured. After changing a bot, redo the parts it affects with `ff report -only <part>`; don't edit the results by hand.
 - The Learn page only plays `web/data/learn.json`. After a change to the rule bot, its weights, the report or `internal/tutor`, run `go run ./cmd/ff lessons` (a test fails otherwise).
 - Reasons on the Learn page come from the bot's own score: a sentence states a `claim`, and tests check it over 600 rounds. Never write one that the score doesn't bear out. `web/learn.js` knows no Shengji, so that Guandan can use it.
+- The short lessons (`internal/tutor/short.go`) play real rounds from the seeds in `scenes`. If a bot change breaks one, a test or a `must` says so: take another seed from `ff lessons -scenes 60000`, and don't bend the text around a bad example. Read that lesson on the page afterwards, because tests can't tell whether a text makes sense.
 - Notes about probability and game theory go through `idea()` in `web/odds.js`. They are hidden until somebody turns on The odds, so keep them out of the normal texts, and let them say only what the numbers next to them bear out.
 - Compare strategies on the same deals (`ff compare`), and rotate seats when ranking several. Random seats once ranked them wrongly by pure noise.
 - Look: a dark card room with a deep green table, crisp cards and small gold and red accents.

@@ -41,6 +41,8 @@ type Measured struct {
 	Friend, Peasant float64   // how often each gives 10 points to the landlord's first trick
 	Hopeful         float64   // share of those peasants who hold a called card, but too late
 	Aces            []float64 // how often a lone ace takes its trick after 0, 1, 2... leads of its suit
+	Twice, Four     float64   // how often the buried points count twice and four times for the peasants
+	Buried          float64   // the chance that an off-suit ace gets buried
 	First           float64   // how often a player with two of the three called cards is the first to play one
 }
 
@@ -59,18 +61,31 @@ func Measure(cfg *game.Config, r *lab.Report) *Measured {
 	const from = 50_000_000
 	var mu sync.Mutex
 	points := make([]float64, m.Rounds)
-	wins := 0
+	wins, mult, aces, buried := 0, [5]int{}, 0, 0
 	lab.Parallel(context.Background(), m.Rounds, 100, func(lo, hi int) {
-		won := 0
+		won, by, had, down := 0, [5]int{}, 0, 0
 		for i := lo; i < hi; i++ {
-			res := bot.Finish(game.NewRound(cfg, from+uint64(i), nil, 0, 0), b)
+			s := game.NewRound(cfg, from+uint64(i), nil, 0, 0)
+			res := bot.Finish(s, b)
 			points[i] = float64(res.Points)
 			if !res.LandlordWon {
 				won++
 			}
+			by[res.KittyMult]++
+			for suit := range 4 {
+				if suit != s.Ctx.Suit {
+					had += cfg.Decks
+					down += int(s.Buried[game.MakeCard(suit, 14)])
+				}
+			}
 		}
 		mu.Lock()
 		wins += won
+		for k := range mult {
+			mult[k] += by[k]
+		}
+		aces += had
+		buried += down
 		mu.Unlock()
 	})
 	n := float64(m.Rounds)
@@ -87,6 +102,8 @@ func Measure(cfg *game.Config, r *lab.Report) *Measured {
 		}
 	}
 	m.Wins = float64(wins) / n
+	m.Twice, m.Four = float64(mult[2])/n, float64(mult[4])/n
+	m.Buried = float64(buried) / float64(aces)
 
 	// Few rounds begin with a single card of an off suit, so look at more of them.
 	var gave, all [2]int
@@ -477,6 +494,71 @@ func (w *writer) oddsLevels(r *game.Result) {
 		o.Work = []string{
 			fmt.Sprintf("The error is about 100 ÷ √n. With 20 rounds that is ±%.0f, with 100 rounds ±%.0f, with 400 rounds ±%.0f.", off(20), off(100), off(400)),
 			fmt.Sprintf("One round tells you almost nothing. The numbers in these asides come from %s rounds and more, and even they are only good to about ±%.1f.", thousands(m.Rounds), off(m.Rounds)),
+		}
+	})
+}
+
+// --- for the short lessons ---------------------------------------------------------------------
+
+func (w *writer) oddsTrumps(x *game.Ctx) {
+	w.aside("equal", func(o *Odds) {
+		all, k, d, n := w.cfg.Decks*game.NumTypes, len(x.Cards[game.Trump]), w.cfg.Decks, w.cfg.HandSize()
+		p := float64(k*d) / float64(all)
+		own := k - 10 // without the jokers and the two special ranks
+		o.Ask = fmt.Sprintf("You are dealt a card. How likely is it to be a trump, if %s is the trump suit?", suitName(x.Suit))
+		o.Picks, o.Right = chances(p, 0.25, 0.55)
+		o.Work = []string{
+			fmt.Sprintf("Count them: two kinds of jokers, four %ss, four 2s and %s %s. That makes %d kinds of cards.", game.RankName(x.Rank), number(own), suitName(x.Suit), k),
+			fmt.Sprintf("Each of them exists %s times: %d trumps among %d cards, or %s.", number(d), k*d, all, pct(p)),
+			fmt.Sprintf("In a hand of %d cards, that makes about %.0f trumps on average.", n, p*float64(n)),
+		}
+	})
+}
+
+// oddsThrow asks where a card is that made a throw fail.
+func (w *writer) oddsThrow(s *game.State) {
+	me := int(s.Leader)
+	if s.TrickN != 1 || s.Attempted.N != 2 {
+		return
+	}
+	high := s.Attempted.C[0]
+	if s.Ctx.Order[s.Attempted.C[1]] > s.Ctx.Order[high] {
+		high = s.Attempted.C[1]
+	}
+	un := s.View(s.Leader).Unseen()
+	if un[high] != 1 || me == int(s.Landlord) {
+		return
+	}
+	w.aside("equal", func(o *Odds) {
+		held := 0
+		for p := range w.cfg.Players {
+			if p != me {
+				held += int(s.HandN[p])
+			}
+		}
+		all := held + w.cfg.Kitty
+		p := float64(w.cfg.Kitty) / float64(all)
+		o.Ask = fmt.Sprintf("%s hadn't seen one of the %s. It was among the %d cards of the others or the %s buried ones. If all of these are equally likely, what is the chance that nobody has it?", w.names[me], card(high), held, number(w.cfg.Kitty))
+		o.Picks, o.Right = chances(p, 0.08, 0.5)
+		o.Work = []string{
+			fmt.Sprintf("%d cards were hidden from %s, and %d of them were buried: %d ÷ %d = %s.", all, w.names[me], w.cfg.Kitty, w.cfg.Kitty, all, pct(p)),
+			fmt.Sprintf("But they aren't equally likely. Landlords choose what they bury. In practice rounds, only %.1f%% of these aces end up there. Of cards picked at random it would be %.1f%%.", 100*w.known.Buried, 100*float64(w.cfg.Kitty)/float64(w.cfg.Decks*game.NumTypes)),
+			"So somebody almost certainly had it. A number is only as good as what it takes for granted.",
+		}
+	})
+}
+
+// oddsBuried works out what buried points cost on average.
+func (w *writer) oddsBuried(pts int, landlord string) {
+	w.aside("expect", func(o *Odds) {
+		m := w.known
+		cost := float64(pts) * (2*m.Twice + 4*m.Four)
+		o.Ask = fmt.Sprintf("%s has buried %d points. How many do the peasants get for them, on average?", landlord, pts)
+		o.Picks, o.Right = []string{fmt.Sprintf("About %.0f", cost/3), fmt.Sprintf("About %.0f", cost), fmt.Sprintf("About %.0f", 2.2*cost)}, 1
+		o.Work = []string{
+			fmt.Sprintf("In practice rounds, the points count twice in %.1f%% of cases, four times in %.1f%%, and not at all in the other %.1f%%.", 100*m.Twice, 100*m.Four, 100*(1-m.Twice-m.Four)),
+			fmt.Sprintf("Every outcome times its chance: %d × %.3f + %d × %.3f = %.1f points.", 2*pts, m.Twice, 4*pts, m.Four, cost),
+			"In tricks these points aren't safe either. So burying them is only a mistake if they would have been safer there.",
 		}
 	})
 }

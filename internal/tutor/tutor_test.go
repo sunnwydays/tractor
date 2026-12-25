@@ -18,7 +18,7 @@ import (
 
 // Numbers in the size that Measure finds, for the tests that don't need the real ones.
 var about = &Measured{Rounds: 20000, Hist: make([]float64, 15), Mean: 108, SD: 55, Near: 0.67, Wins: 0.43,
-	Friend: 0.6, Peasant: 0.25, Hopeful: 0.97, Aces: []float64{0.98, 0.45, 0.19}, First: 0.66}
+	Friend: 0.6, Peasant: 0.25, Hopeful: 0.97, Aces: []float64{0.98, 0.45, 0.19}, Twice: 0.52, Four: 0.03, Buried: 0.003, First: 0.66}
 
 func table(seed int) *game.Config { return game.MustConfig(7 + seed%3) }
 
@@ -146,8 +146,11 @@ func same(a, b []int) bool {
 	return slices.Equal(a, b)
 }
 
+// Rules that nothing on the table shows. They are only in the list.
+var listed = []string{"players", "redeal", "later"}
+
 // Texts are put together from pieces, so look for joints that show. All rules and
-// ideas they name have to exist, and each is new once.
+// ideas they name have to exist, and each is new once in a lesson.
 func TestTexts(t *testing.T) {
 	t.Parallel()
 	names := map[string]bool{}
@@ -158,16 +161,26 @@ func TestTexts(t *testing.T) {
 		names[i.ID] = true
 	}
 	met := map[string]bool{}
-	many(t, func(seed uint64, cfg *game.Config, l *Lesson) {
+	lesson := func(where any, l *Lesson) {
 		check := func(texts ...string) {
 			for _, s := range texts {
-				for _, bad := range []string{"%!", "  ", " .", " ,", "..", "<nil>", "one points", " 0 points", " 1 cards", "MISSING"} {
+				for _, bad := range []string{"%!", "  ", " .", " ,", "..", "<nil>", "one points", " 0 points", " 1 cards", "MISSING", " a A", " a 8"} {
 					if strings.Contains(s, bad) {
-						t.Errorf("seed %d: %q in %q", seed, bad, s)
+						t.Errorf("%v: %q in %q", where, bad, s)
 					}
 				}
 				if s == "" || capital(s) != s || !strings.ContainsAny(s[len(s)-1:], ".?!") {
-					t.Errorf("seed %d: not a sentence: %q", seed, s)
+					t.Errorf("%v: not a sentence: %q", where, s)
+				}
+			}
+		}
+		picks := func(ps []string, right int) {
+			if right < 0 || right >= len(ps) || len(ps) < 2 {
+				t.Errorf("%v: answer %d of %v", where, right, ps)
+			}
+			for j, p := range ps {
+				if slices.Contains(ps[:j], p) {
+					t.Errorf("%v: two answers are the same in %v", where, ps)
 				}
 			}
 		}
@@ -176,7 +189,7 @@ func TestTexts(t *testing.T) {
 			check(st.Say)
 			met[st.Rule] = true
 			if !names[st.Rule] || st.New && new[st.Rule] {
-				t.Errorf("seed %d step %d: rule %q, new %v", seed, i, st.Rule, st.New)
+				t.Errorf("%v step %d: rule %q, new %v", where, i, st.Rule, st.New)
 			}
 			new[st.Rule] = new[st.Rule] || st.New
 			if y := st.Why; y != nil {
@@ -186,25 +199,116 @@ func TestTexts(t *testing.T) {
 					check(y.Instead.Say)
 				}
 			}
+			if a := st.Ask; a != nil {
+				check(a.Say)
+				picks(a.Picks, a.Right)
+			}
 			if o := st.Odds; o != nil {
 				check(o.Ask)
 				check(o.Work...)
-				if !names[o.Idea] || o.Right >= len(o.Picks) || new[o.Idea] || len(o.Work) == 0 {
-					t.Errorf("seed %d step %d: %+v", seed, i, o)
-				}
-				for j, p := range o.Picks {
-					if slices.Contains(o.Picks[:j], p) {
-						t.Errorf("seed %d step %d: two answers are the same in %v", seed, i, o.Picks)
-					}
+				picks(o.Picks, o.Right)
+				if !names[o.Idea] || new[o.Idea] || len(o.Work) == 0 {
+					t.Errorf("%v step %d: %+v", where, i, o)
 				}
 				new[o.Idea], met[o.Idea] = true, true
 			}
 		}
-	})
+	}
+	many(t, func(seed uint64, cfg *game.Config, l *Lesson) { lesson(seed, l) })
+	for _, l := range short(game.MustConfig(7), about) {
+		lesson(l.ID, &l)
+	}
 	for n := range names {
-		if !met[n] {
-			t.Errorf("%s never comes up", n)
+		if met[n] == slices.Contains(listed, n) {
+			t.Errorf("%s comes up: %v", n, met[n])
 		}
+	}
+}
+
+// The short lessons take their tricks from real rounds. Every one still has to be a
+// good example, or the text and the cards don't fit any more.
+func TestScenes(t *testing.T) {
+	t.Parallel()
+	cfg, b := game.MustConfig(7), bot.NewRules(bot.Default())
+	for name, sc := range scenes {
+		if r := recorded(cfg, b, sc.seed); sc.trick >= len(r.tricks) || sc.marks(r, sc.trick) <= 0 {
+			t.Errorf("%s is no scene any more, look for another one: go run ./cmd/ff lessons -scenes 60000", name)
+		}
+	}
+}
+
+// A short lesson jumps around, but every table in it has to be possible, and so has
+// every question about a hand.
+func TestShortLessons(t *testing.T) {
+	t.Parallel()
+	cfg := game.MustConfig(7)
+	ids := map[string]bool{}
+	for _, l := range short(cfg, about) {
+		if ids[l.ID] || l.ID == "" || l.Title == "" || l.Line == "" || len(l.Cover) == 0 {
+			t.Errorf("%q: no proper place in the list", l.ID)
+		}
+		ids[l.ID] = true
+		asked := 0
+		for i, st := range l.Steps {
+			var seen [game.NumTypes]int
+			held := 0
+			for _, h := range st.Hands {
+				for _, c := range slices.Concat(h...) {
+					seen[c]++
+					held++
+				}
+			}
+			for _, x := range st.Trick {
+				for _, c := range x.Cards {
+					if l.ID != "bids" { // these are shown and stay in the hand
+						seen[c]++
+					}
+				}
+			}
+			for _, c := range st.Pile.Cards {
+				seen[c]++
+			}
+			for c, k := range seen {
+				if k > cfg.Decks {
+					t.Errorf("%s step %d: %d copies of %s", l.ID, i, k, card(game.Card(c)))
+				}
+			}
+			if len(st.Middle.Rows) > 0 && held+len(st.Trick) > 0 {
+				t.Errorf("%s step %d: cards on the board and in hands", l.ID, i)
+			}
+			for _, p := range st.Open {
+				if len(st.Hands[p]) == 0 {
+					t.Errorf("%s step %d: asks about an empty hand", l.ID, i)
+				}
+			}
+			if st.Ask != nil {
+				asked++
+			}
+		}
+		if asked == 0 || len(l.Steps) > 20 {
+			t.Errorf("%s: %d questions in %d steps", l.ID, asked, len(l.Steps))
+		}
+	}
+}
+
+// Both lists are for looking things up, so everything in them needs a name and a text
+// of its own, and the parts of the rules have to stay together.
+func TestLists(t *testing.T) {
+	for n := 7; n <= 9; n++ {
+		ids, part := map[string]bool{}, map[string]bool{}
+		for i, r := range rules(game.MustConfig(n)) {
+			if ids[r.ID] || r.Name == "" || !strings.HasSuffix(r.Text, ".") || i == 0 && r.Part == "" || part[r.Part] && r.Part != "" {
+				t.Errorf("rule %+v", r)
+			}
+			ids[r.ID], part[r.Part] = true, true
+		}
+	}
+	names, terms := map[string]bool{}, map[string]bool{}
+	for _, w := range words() {
+		if names[w.Name] || terms[w.Term] || w.Name == "" || w.Term == "" || w.Say == "" || !strings.HasSuffix(w.Text, ".") {
+			t.Errorf("word %+v", w)
+		}
+		names[w.Name], terms[w.Term] = true, true
 	}
 }
 
