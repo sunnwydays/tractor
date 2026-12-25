@@ -1,4 +1,4 @@
-import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, pct, reasons, seatName, signed, sorted, toast, trumpLine } from './table.js';
+import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, pct, reasons, signed, sorted, toast, trumpLine } from './table.js';
 import { hideTip, hover, spark } from './charts.js';
 
 const save = v => localStorage.setItem('ff.train', JSON.stringify(v));
@@ -14,7 +14,7 @@ export function train(root) {
   const page = el('<div class="play train"><section class="stage"><div class="felt"></div><div class="hand"></div><div class="bar"></div></section><aside class="side"></aside></div>');
   root.append(page);
   const felt = page.querySelector('.felt'), hand = page.querySelector('.hand'), bar = page.querySelector('.bar'), side = page.querySelector('.side');
-  const name = q => seatName(q, 0);
+  const name = q => p.state.names[q];
   const chosen = () => [...picked].map(k => +k.split(':')[0]);
 
   function next() {

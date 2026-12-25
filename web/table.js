@@ -1,7 +1,5 @@
 // Shared pieces: requests, cards, seats around the table.
 
-export const NAMES = ['You', 'Mei', 'Bo', 'Lin', 'Jun', 'Ana', 'Kai', 'Ivy', 'Raj'];
-export const seatName = (p, human) => (p === 0 && human < 0 ? 'Sun' : NAMES[p]);
 let people;
 // cast tells who is who when everybody plays a style of their own.
 export const cast = () => (people ??= api('characters').then(l => Object.fromEntries(l.map(c => [c.name, c]))));
@@ -98,7 +96,7 @@ export function drawFelt(felt, st, o) {
     const role = st.landlord === i ? '<span class="badge" title="Landlord">庄</span>' : st.friends.includes(i) ? '<span class="badge friend" title="Friend">友</span>' : '';
     const voids = (st.voids[i] || []).map(g => (g === TRUMP ? 'trump' : suitHTML(g))).join(' ');
     const s = el(`<div class="seat" style="left:${x}%;top:${y}%"><div class="pod ${o.turn === i ? 'turn' : ''}">
-      <div class="who">${role}${seatName(i, o.human)}</div>
+      <div class="who">${role}${st.names[i]}</div>
       <div class="sub num">level ${rankName(st.levels[i])} · ${st.handN[i]} cards</div>
       ${st.points[i] ? `<div class="sub num">${st.points[i]} points</div>` : ''}
       ${voids ? `<div class="voids">out of ${voids}</div>` : ''}
@@ -134,7 +132,7 @@ export function balance(st) {
 export function trumpLine(st) {
   if (!st.rank) return '';
   const target = st.cfg.rows[3];
-  return `<div class="big">${rankName(st.rank)} ${suitHTML(st.suit)}</div><div class="calls">${st.solo ? 'Going solo' : st.calls.map((c, i) => callText(c) + (st.slots[i] >= 0 ? ` → ${seatName(st.slots[i], st.human)}` : '')).join('<br>')}</div>
+  return `<div class="big">${rankName(st.rank)} ${suitHTML(st.suit)}</div><div class="calls">${st.solo ? 'Going solo' : st.calls.map((c, i) => callText(c) + (st.slots[i] >= 0 ? ` → ${st.names[st.slots[i]]}` : '')).join('<br>')}</div>
     <div class="calls num" title="Points won by everyone not known to be on the landlord's team">Peasants <b>${loosePoints(st)}</b> of ${target}</div>`;
 }
 

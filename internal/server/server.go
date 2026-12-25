@@ -118,11 +118,12 @@ func (s *Server) on(f func(*table, *http.Request) (any, error)) http.HandlerFunc
 }
 
 type newRequest struct {
-	Players int    `json:"players"`
-	Seed    uint64 `json:"seed"` // 0 = random
-	Bots    string `json:"bots"`
-	Watch   bool   `json:"watch"` // no human: play the round out at once
-	Level   int    `json:"level"` // starting level, 0 = the house rule
+	Players int      `json:"players"`
+	Seed    uint64   `json:"seed"` // 0 = random
+	Bots    string   `json:"bots"`
+	Company []string `json:"company"` // who sits in seats 1, 2, …; none = the usual order
+	Watch   bool     `json:"watch"`   // no human: play the round out at once
+	Level   int      `json:"level"`   // starting level, 0 = the house rule
 }
 
 func (s *Server) newGame(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +137,7 @@ func (s *Server) newGame(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	who, err := seating(q.Bots, q.Players)
+	who, names, err := seating(q.Bots, q.Players, q.Company)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
@@ -148,7 +149,7 @@ func (s *Server) newGame(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, fmt.Errorf("levels go from 3 to A"))
 		return
 	}
-	t := &table{id: newID(), cfg: cfg, seed: q.Seed, human: 0, name: q.Bots, who: who}
+	t := &table{id: newID(), cfg: cfg, seed: q.Seed, human: 0, name: q.Bots, names: names, who: who}
 	if q.Watch {
 		t.human = -1
 	}

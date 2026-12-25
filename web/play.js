@@ -1,5 +1,5 @@
 import {
-  api, balance, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, leadOf, NAMES, pct, pointsOf, rankName, reasons, report, seal, seatName,
+  api, balance, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, leadOf, pct, pointsOf, rankName, reasons, report, seal,
   signed, sleep, sorted, SUITS, toast, trumpLine,
 } from './table.js';
 import { hideTip, hover } from './charts.js';
@@ -10,17 +10,18 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('ff.' + k)
 
 let st = null; // the last reply; kept across pages
 let logs = [];
+let seats = []; // who sits where
 let who = {}; // the characters by name
 let found = null; // what the lab measured, for the card shown while the coach is off
 
 export function play(root) {
   let alive = true, busy = false, picked = new Set(), advice = null, asked = 0;
   let coach = load('coach', true), speed = load('speed', 1), known = [];
-  const page = el(`<div class="play"><section class="stage"><div class="felt"></div><div class="hand"></div><div class="bar"></div></section><aside class="side"></aside></div>`);
+  const page = el(`<div class="play ${st ? '' : 'empty'}"><section class="stage"><div class="felt"></div><div class="hand"></div><div class="bar"></div></section><aside class="side"></aside></div>`);
   root.append(page);
   const felt = page.querySelector('.felt'), hand = page.querySelector('.hand'), bar = page.querySelector('.bar'), side = page.querySelector('.side');
   const wait = ms => sleep(ms / speed);
-  const name = p => seatName(p, 0);
+  const name = p => seats[p];
   const fix = t => t.replace(/seat (\d)/g, (_, k) => name(k - 1));
   cast().then(c => { who = c; }).catch(e => toast(e.message));
   if (!found) report().then(r => { found = r; if (alive && !coach) drawSide(); }).catch(() => {});
@@ -40,7 +41,7 @@ export function play(root) {
 
   // about explains a seat: whose style it is, and what gives them away.
   function about(pod, p, d, read) {
-    const c = d.bots === 'characters' ? who[NAMES[p]] : null;
+    const c = d.bots === 'characters' ? who[name(p)] : null;
     const guess = read && p !== d.landlord && d.slots.some(x => x < 0);
     if (!c && !guess) return;
     hover(pod, () => (c ? `<b>${c.name} ${c.style}</b><br>${c.about}` : `<b>${name(p)}</b>`) + (guess ? `<div style="margin-top:6px">On ${d.landlord ? name(d.landlord) + "'s" : 'your'} team: <b>${pct(read.friend[p])}</b></div>${d.friends.includes(p) ? '' : reasons(read.tells[p], read.weights)}` : ''));
@@ -198,7 +199,8 @@ export function play(root) {
 
   // show plays the events, then settles on the new state.
   async function show(next) {
-    busy = true;
+    busy = true; seats = next.names;
+    page.classList.remove('empty');
     const d = st && st.id === next.id && st.round === next.round ? structuredClone(st) : { ...next, phase: 'deal', rank: 0, group: null, landlord: -1, friends: [], calls: [], slots: [], trick: [], points: next.points.map(() => 0), voids: next.voids.map(() => []), handN: next.handN.map(() => 0), hand: [], decl: { Player: -1 } };
     bar.replaceChildren();
     if (d.trick.length === d.cfg.players) d.trick = [];
@@ -276,6 +278,7 @@ export function play(root) {
 
   function setup() {
     const last = load('setup', { players: 7, bots: 'characters', level: 3 });
+    let order = last.order ?? []; // every character, those at the table first
     const s = sheet(`<h2>New match</h2><div class="dim">You against bots, on your house rules. Win by defending A as landlord.</div>
       <form><div class="form">
       <label for="p">Players</label><select id="p"><option>7</option><option>8</option><option>9</option></select>
@@ -283,9 +286,28 @@ export function play(root) {
       <label for="l">Starting level</label><select id="l">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(r => `<option value="${r}">${rankName(r)}</option>`).join('')}</select>
       <label for="s">Seed</label><input id="s" inputmode="numeric" pattern="[0-9]*" placeholder="random; the same seed deals the same cards">
       </div><div class="meet"></div><div class="acts"></div></form>`);
+    const company = () => (s.querySelector('#b').value === 'characters' ? order.slice(0, s.querySelector('#p').value - 1) : []);
     const meet = async () => {
-      const box = s.querySelector('.meet'), all = await cast();
-      box.replaceChildren(...(s.querySelector('#b').value === 'characters' ? NAMES.slice(1, +s.querySelector('#p').value) : []).map(n => el(`<div><b>${n}</b> ${all[n].style}<div class="dim">${all[n].about}</div></div>`)));
+      const box = s.querySelector('.meet'), all = await cast(), everybody = Object.keys(all);
+      if (order.length !== everybody.length || everybody.some(n => !order.includes(n))) order = everybody;
+      const here = company(), away = everybody.filter(n => !here.includes(n));
+      const names = list => list.map(n => `<option value="${n}">${n} ${all[n].style}</option>`).join('');
+      box.replaceChildren(...here.map((n, i) => {
+        const cell = el(`<div><select aria-label="Seat ${i + 1}">${names([n])}<optgroup label="Not at the table">${names(away)}</optgroup><optgroup label="Swap seats with">${names(here.filter(x => x !== n))}</optgroup></select><div class="dim">${all[n].about}</div></div>`);
+        cell.firstChild.onchange = async e => {
+          const k = order.indexOf(e.target.value);
+          [order[i], order[k]] = [order[k], n];
+          await meet();
+          box.querySelectorAll('select')[i].focus();
+        };
+        return cell;
+      }));
+      if (!here.length) return;
+      const mix = button('Shuffle', () => { order = order.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]); meet(); });
+      const head = el('<div class="mix"><span class="dim">Your company, clockwise from your left</span></div>');
+      mix.type = 'button';
+      head.append(mix);
+      box.prepend(head);
     };
     s.querySelector('#p').onchange = s.querySelector('#b').onchange = meet;
     s.querySelector('#p').value = last.players; s.querySelector('#b').value = last.bots; s.querySelector('#l').value = last.level;
@@ -296,9 +318,9 @@ export function play(root) {
     s.querySelector('form').onsubmit = async e => {
       e.preventDefault();
       const q = { players: +s.querySelector('#p').value, bots: s.querySelector('#b').value, level: +s.querySelector('#l').value };
-      save('setup', q);
+      save('setup', { ...q, order });
       try {
-        const next = await api('new', { ...q, seed: +s.querySelector('#s').value || 0 });
+        const next = await api('new', { ...q, company: company(), seed: +s.querySelector('#s').value || 0 });
         s.remove(); logs = []; known = []; st = null; advice = null;
         await show(next);
       } catch (err) { toast(err.message); }

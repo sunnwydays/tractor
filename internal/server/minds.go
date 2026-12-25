@@ -128,7 +128,7 @@ func (s *Server) fork(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		state := st.before
-		f := &table{id: newID(), cfg: t.cfg, seed: t.seed, round: t.round, human: t.human, auto: true, name: t.name, who: t.who,
+		f := &table{id: newID(), cfg: t.cfg, seed: t.seed, round: t.round, human: t.human, auto: true, name: t.name, names: t.names, who: t.who,
 			bots: t.bots, levels: t.levels, eligible: t.eligible, s: &state, steps: append([]step(nil), t.steps[:i]...)}
 		if _, err := f.do(&act); err != nil {
 			return nil, fmt.Errorf("%s", f.whyNot(&act))

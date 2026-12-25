@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/bits"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -20,9 +21,10 @@ type table struct {
 	cfg      *game.Config
 	seed     uint64
 	round    int
-	human    int  // seat, -1 = watching
-	auto     bool // the bots play the human's seat too, in a changed round
-	name     string
+	human    int            // seat, -1 = watching
+	auto     bool           // the bots play the human's seat too, in a changed round
+	name     string         // which bots
+	names    []string       // by seat
 	who      []lab.Strategy // by seat; the human's is only used in changed rounds
 	bots     []bot.Bot
 	levels   []int
@@ -145,22 +147,54 @@ func describe(before, after *game.State, a *game.Action) event {
 
 // --- the match -----------------------------------------------------------------
 
-// seating reads who sits where: one strategy for everybody, or "characters", in
-// the order the page names the seats.
-func seating(spec string, players int) ([]lab.Strategy, error) {
-	var out []lab.Strategy
-	for i := 0; i < players; i++ {
+// seating reads who sits where: one strategy for everybody, or "characters",
+// each with a style of their own.
+func seating(spec string, players int, company []string) (who []lab.Strategy, names []string, err error) {
+	names, err = around(players, company)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, n := range names {
 		one := spec
 		if spec == "characters" {
-			one = lab.Characters[(i+len(lab.Characters)-1)%len(lab.Characters)].Spec
+			c, _ := lab.FindCharacter(n)
+			one = c.Spec
 		}
 		s, err := lab.Parse(one)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		out = append(out, s)
+		who = append(who, s)
 	}
-	return out, nil
+	return who, names, nil
+}
+
+// around names every seat: the company from seat 1 on, or else the characters
+// in their usual order, and in seat 0 the last one who is left over.
+func around(players int, company []string) ([]string, error) {
+	if len(company) == 0 {
+		for _, c := range lab.Characters[:players-1] {
+			company = append(company, c.Name)
+		}
+	}
+	if len(company) != players-1 {
+		return nil, fmt.Errorf("%d players need a company of %d", players, players-1)
+	}
+	for i, n := range company {
+		if _, ok := lab.FindCharacter(n); !ok {
+			return nil, fmt.Errorf("nobody here is called %q", n)
+		}
+		if slices.Contains(company[:i], n) {
+			return nil, fmt.Errorf("%s can only sit in one place", n)
+		}
+	}
+	first := ""
+	for _, c := range lab.Characters {
+		if !slices.Contains(company, c.Name) {
+			first = c.Name
+		}
+	}
+	return append([]string{first}, company...), nil
 }
 
 // fresh returns this round from the start, with bots that remember nothing.
@@ -333,6 +367,7 @@ type reply struct {
 	Round    int              `json:"round"`
 	Human    int              `json:"human"`
 	Bots     string           `json:"bots"`
+	Names    []string         `json:"names"` // by seat
 	Cfg      *game.Config     `json:"cfg"`
 	HandSize int              `json:"handSize"`
 	Events   []event          `json:"events"`
@@ -386,6 +421,10 @@ func (t *table) reply(events []event) *reply {
 		Calls: append([]game.Call{}, s.Calls[:s.NCalls]...), Friends: seats(s.Friends), Leader: int(s.Leader),
 		TrickNo: int(s.TrickNo), TrickPts: int(s.TrickPts), Best: int(s.BestSeat), Result: s.Result, Past: t.past,
 		Declares: []actionJSON{}, Slots: []int{}, Trick: []seatPlay{}, Hand: []int{}, Mine: []int{}, Rank: 0, Suit: -1}
+	r.Names = slices.Clone(t.names)
+	if t.human >= 0 {
+		r.Names[t.human] = "You"
+	}
 	for i := 0; i < n; i++ {
 		r.HandN = append(r.HandN, int(s.HandN[i]))
 		r.Levels = append(r.Levels, int(s.Levels[i]))

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"ffl/internal/lab"
 	"ffl/web"
 )
 
@@ -107,6 +108,32 @@ func TestPlayARoundWithTheCoach(t *testing.T) {
 				t.Fatal("no second round", code)
 			}
 		})
+	}
+}
+
+// The company sits where it was asked to, each with their own style.
+func TestCompany(t *testing.T) {
+	want := []string{"Sun", "Raj", "Ivy", "Ana", "Bo", "Mei"}
+	who, names, err := seating("characters", 7, want)
+	if err != nil || !slices.Equal(names[1:], want) || slices.Contains(want, names[0]) {
+		t.Fatal(names, err)
+	}
+	for i, n := range names {
+		c, _ := lab.FindCharacter(n)
+		if s, _ := lab.Parse(c.Spec); who[i].Name != s.Name {
+			t.Errorf("%s plays %s", n, who[i].Name)
+		}
+	}
+	c := client{t, New(fstest.MapFS{})}
+	for _, bad := range [][]string{want[:5], {"Sun", "Raj", "Ivy", "Ana", "Bo", "Sun"}, {"Sun", "Raj", "Ivy", "Ana", "Bo", "Eve"}} {
+		if c.call("POST", "new", newRequest{Players: 7, Bots: "characters", Company: bad}, nil) == 200 {
+			t.Errorf("%v sat down", bad)
+		}
+	}
+	var s reply
+	c.call("POST", "new", newRequest{Players: 7, Bots: "characters", Company: want}, &s)
+	if !slices.Equal(s.Names, append([]string{"You"}, want...)) {
+		t.Error(s.Names)
 	}
 }
 

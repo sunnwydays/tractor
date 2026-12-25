@@ -81,7 +81,11 @@ func position(load func() ([]lab.Puzzle, error), r *http.Request) (*lab.Puzzle, 
 	if err != nil {
 		return nil, nil, err
 	}
-	t := &table{cfg: states[0].Cfg, seed: p.Seed, human: 0, s: &states[len(acts)]}
+	names, err := around(states[0].Cfg.Players, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	t := &table{cfg: states[0].Cfg, seed: p.Seed, human: 0, names: names, s: &states[len(acts)]}
 	for i := range acts {
 		t.steps = append(t.steps, step{states[i], acts[i]})
 	}

@@ -1,4 +1,4 @@
-import { api, callText, cardHTML, cardRow, cast, drawFelt, el, pct, rankName, reasons, seatName, signed, toast, trumpLine } from './table.js';
+import { api, callText, cardHTML, cardRow, cast, drawFelt, el, pct, rankName, reasons, signed, toast, trumpLine } from './table.js';
 import { hideTip, hover, INK, lines } from './charts.js';
 
 const TABS = { hands: 'Hands', minds: 'Minds', whatif: 'What if' };
@@ -14,7 +14,7 @@ export function watch(root, query) {
   root.append(page);
   const tools = page.querySelector('.tools'), felt = page.querySelector('.felt'), tabs = page.querySelector('.tabs'), pane = page.querySelector('.pane'), time = page.querySelector('.time');
   const human = () => data.state.human;
-  const name = p => seatName(p, human());
+  const name = p => data.state.names[p];
 
   const form = el(`<form><label>Players <select name="players"><option>7</option><option>8</option><option>9</option></select></label>
     <label>Bots <select name="bots"><option value="rules">Strong</option><option value="characters">Characters</option><option value="search20">Calculating</option><option value="learned">Self-taught</option><option value="think160">Self-taught, calculating</option><option value="greedy">Simple</option></select></label>

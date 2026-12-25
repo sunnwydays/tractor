@@ -93,7 +93,7 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .mid { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; width: 270px; pointer-events: none; }
 .mid .big { font-family: var(--serif); font-size: 30px; line-height: 1.1; }
 .mid .calls { margin-top: 5px; font-size: 13px; color: #cfdbd5; }
-.sred { color: #ef8274; }
+.sred { color: #ef8274; } button.main .sred { color: #8f1f14; }
 .hand { display: flex; justify-content: center; min-height: calc(var(--cw) * 1.42 + 22px); padding-top: 20px; }
 .hand .card { cursor: pointer; transition: transform .09s; border: 0; padding: 0; }
 .hand .card + .card { margin-left: calc(var(--cw) * var(--lap, -.42)); }
@@ -289,7 +289,11 @@ svg.signed { width: 220px; height: 20px; display: block; } svg.signed .value { f
 @keyframes stamp { 0% { opacity: 0; scale: 2.6; } 14% { opacity: 1; scale: .94; } 20%, 72% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
 .caller .nth { padding: 5px 12px; } .caller .say { margin: -4px 0 4px 48px; font-size: 13px; }
 .sheet:has(.meet) { width: min(700px, 92%); }
-.meet { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px 20px; font-size: 13px; } .meet b { color: var(--gold); }
+.meet { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px 20px; font-size: 13px; } .meet select { width: 100%; margin-bottom: 4px; padding: 5px 8px; color: var(--gold); font-weight: 600; } .meet option, .meet optgroup { color: var(--text); font-weight: 400; }
+.play.empty { grid-template-columns: 1fr; } .empty .hand, .empty .bar, .empty .side { display: none; } /* before the first match */
+@media (min-width: 700px) { .sheet:has(.meet) .form { grid-template-columns: auto 90px auto minmax(0, 1fr); } }
+@media (max-width: 980px) { .empty .felt { min-height: calc(100dvh - 80px); } }
+.mix { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; } .mix button { padding: 4px 12px; }
 .same table { margin: 8px 0 6px; }
 
 /* train */
