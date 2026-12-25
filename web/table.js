@@ -86,7 +86,7 @@ export function callText(call) {
 // drawFelt paints the seats, the trick and the middle of the table.
 export function drawFelt(felt, st, o) {
   const n = st.cfg.players;
-  felt.replaceChildren();
+  felt.replaceChildren(...felt.querySelectorAll('.sheet')); // an open sheet stays
   for (let i = 0; i < n; i++) {
     if (i === 0 && o.human === 0) continue;
     const [x, y] = place(i, n, 43, 40);

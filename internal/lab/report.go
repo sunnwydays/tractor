@@ -34,7 +34,7 @@ type Finding struct {
 }
 
 // Untuned are the hand-set weights the tuning started from.
-const Untuned = "DeclareAt=10.5,CallRank=3,CallDead=1,CallSame=0,CallLen=0.3,CallHeld=0.5,KeepTop=9,KeepPair=1.5,WillBeat=0.8,Throw=0.9,Reveal=6,RevealRace=3,DrawP=-2"
+const Untuned = "DeclareAt=10.5,CallRank=3,CallDead=1,CallSame=0,CallLen=0.3,CallHeld=0.5,KeepTop=9,KeepPair=1.5,WillBeat=0.8,Throw=0.9,Reveal=6,RevealRace=3,DrawP=-2,DrawLL=1,MateHelp=0.6"
 
 func (p Principle) Measure(cfg *game.Config, from uint64, n int) (Finding, error) {
 	e := Experiment{Cfg: cfg, Scope: p.Scope, From: from, N: n}

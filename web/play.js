@@ -150,7 +150,7 @@ export function play(root) {
   function redraw() {
     if (!st) return;
     drawTable(st); drawHand(st.hand, st); drawBar(); drawSide();
-    if (st.phase === 'call' && !busy) caller();
+    if (st.phase === 'call' && !busy && !felt.querySelector('.sheet')) caller();
   }
 
   // --- talking to the server ---------------------------------------------------

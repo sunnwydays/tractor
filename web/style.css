@@ -127,7 +127,7 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .log { font-size: 13px; color: var(--dim); max-height: 190px; overflow: auto; }
 .log div { padding: 2px 0; }
 
-.sheet { position: absolute; inset: 0; margin: auto; width: min(560px, 92%); height: max-content; max-height: 94%; overflow: auto; background: #121917f7; border: 1px solid var(--gold); border-radius: 13px; padding: 20px 24px; box-shadow: 0 20px 60px #000b; z-index: 5; }
+.sheet { position: absolute; inset: 0; margin: auto; width: min(560px, 92%); height: max-content; max-height: 94%; overflow: auto; background: #121917; border: 1px solid var(--gold); border-radius: 13px; padding: 20px 24px; box-shadow: 0 20px 60px #000b; z-index: 5; }
 .sheet h2 { font-size: 25px; margin-bottom: 6px; }
 .sheet table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 .sheet td, .sheet th { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; }

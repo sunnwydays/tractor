@@ -67,13 +67,13 @@ type Weights struct {
 // with "ff tune".
 func Default() Weights {
 	return Weights{
-		DeclareAt: 10, DeclareLast: 0, DeclareOver: 1, DeclareNT: 1, DeclareCount: 0.3,
+		DeclareAt: 8, DeclareLast: 0, DeclareOver: 1, DeclareNT: 1, DeclareCount: 0.3,
 		BuryVoid: 6, BuryPoint: 0.6, BuryAce: 9, BuryHigh: 3, BuryPair: 3,
-		CallRank: 4, CallDead: -1, CallSame: -8, CallLen: -3, CallHeld: -1, SoloAt: 99,
+		CallRank: 4, CallDead: -1, CallSame: -8, CallLen: -3, CallHeld: -1.5, SoloAt: 99,
 		KeepTrump: 2, KeepTop: 4.5, KeepLate: 1, KeepBoss: 5, KeepHigh: 2, KeepPoint: 0.5, KeepPair: 3.4,
-		Expect: 1.5, Tempo: 2, WillBeat: 1, WillTrump: 0.4, MateHelp: 0.6, VoidGain: 3, Throw: 0.225,
+		Expect: 1.5, Tempo: 2, WillBeat: 1, WillTrump: 0.4, MateHelp: 0.3, VoidGain: 3, Throw: 0.225,
 		Fish: 4, DrawLL: 2, DrawP: -3, LeadLong: 0.2, LeadMany: 0.5,
-		Reveal: 1.5, RevealRace: 1.5, Doubt: 0.06, Pass: 0.7,
+		Reveal: 0.75, RevealRace: 0.75, Doubt: 0.06, Pass: 0.7,
 	}
 }
 
