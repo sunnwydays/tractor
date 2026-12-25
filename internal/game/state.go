@@ -3,6 +3,7 @@ package game
 import (
 	"errors"
 	"math/rand/v2"
+	"slices"
 )
 
 type Phase uint8
@@ -104,6 +105,11 @@ type State struct {
 	// Public knowledge, kept up to date for bots.
 	Seen   Hand              // every card played so far
 	Void   [MaxPlayers]uint8 // bit g: showed out of effective suit g
+	NoPair [MaxPlayers]uint8 // bit g: followed a pair of suit g without one
+	Held   [MaxPlayers]Hand  // copies a seat has shown it holds (the landlord may have buried them)
+	Fed    [MaxPlayers]int16 // points put on tricks the known landlord team was winning
+	Beat   [MaxPlayers]int16 // points in tricks taken over from the known landlord team
+	Passed [MaxPlayers]uint8 // followed the called suit without playing an open called card
 	Result *Result
 }
 
@@ -406,6 +412,7 @@ func (s *State) Do(a *Action) {
 		if a.Kind == Declare {
 			s.Decl = Declaration{p, a.Card, a.Count}
 			s.Shown[p] = s.Decl
+			s.Held[p][a.Card] = max(s.Held[p][a.Card], a.Count)
 			left = int8(s.Cfg.Players - 1)
 		}
 		if s.Closing < 0 {
@@ -426,6 +433,11 @@ func (s *State) Do(a *Action) {
 			s.Solo = true
 		} else {
 			s.Calls, s.NCalls = a.Calls, a.NCalls
+			for _, c := range a.Calls[:a.NCalls] {
+				if !c.Alive { // the landlord has every copy the calls don't cover
+					s.Held[p][c.Card] = s.DeadHeld(c.Card)
+				}
+			}
 		}
 		s.startPlay()
 	case PlayPhase:
@@ -441,6 +453,9 @@ func (s *State) play(want *Play) {
 		played, failed := s.throwResult(want)
 		if failed {
 			s.Attempted = *want
+			for c, k := range HandOf(want.Cards()...) {
+				s.Held[p][c] = max(s.Held[p][c], k)
+			}
 			cards = &played
 		}
 		s.Lead = MakeLead(cards, x)
@@ -452,10 +467,9 @@ func (s *State) play(want *Play) {
 				in++
 			}
 		}
-		if in < int(s.Lead.N) {
-			s.Void[p] |= 1 << s.Lead.Suit
-		}
-		if key := PlayKey(cards, &s.Lead, x); key > s.BestKey {
+		key := PlayKey(cards, &s.Lead, x)
+		s.notice(p, cards, in, key)
+		if key > s.BestKey {
 			s.BestSeat, s.BestKey = p, key
 		}
 	}
@@ -463,6 +477,9 @@ func (s *State) play(want *Play) {
 	for _, c := range cards.Cards() {
 		s.Hands[p][c]--
 		s.Seen[c]++
+		if s.Held[p][c] > 0 {
+			s.Held[p][c]--
+		}
 	}
 	s.HandN[p] -= cards.N
 	s.TrickPts += int16(cards.Points())
@@ -472,6 +489,55 @@ func (s *State) play(want *Play) {
 		return
 	}
 	s.endTrick()
+}
+
+// DeadHeld is how many copies of a dead-called card the landlord started with.
+func (s *State) DeadHeld(c Card) uint8 {
+	left := uint8(s.Cfg.Decks)
+	for _, d := range s.Calls[:s.NCalls] {
+		if d.Card == c {
+			left--
+		}
+	}
+	return left
+}
+
+// Known is the public landlord team: the landlord and the revealed friends.
+func (s *State) Known() uint16 { return s.Friends | 1<<s.Landlord }
+
+// notice records what everyone learns from a follow, before it can take the
+// trick. in is how many of the cards are of the led suit, key the play's strength.
+func (s *State) notice(p int8, cards *Play, in, key int) {
+	g := s.Lead.Suit
+	if in < int(s.Lead.N) {
+		s.Void[p] |= 1 << g
+		for _, c := range s.Ctx.Cards[g] {
+			s.Held[p][c] = 0 // the last ones are being played now
+		}
+	} else if s.Lead.G[0].W >= 2 {
+		pair := false
+		for i, c := range cards.C[1:cards.N] {
+			pair = pair || c == cards.C[i]
+		}
+		if !pair {
+			s.NoPair[p] |= 1 << g
+		}
+	}
+	if in > 0 && s.NCalls > 0 && s.Ctx.Group[s.Calls[0].Card] == g {
+		for i, c := range s.Calls[:s.NCalls] {
+			if s.Slots[i] < 0 && !slices.Contains(cards.Cards(), c.Card) {
+				s.Passed[p]++
+				break
+			}
+		}
+	}
+	if known := s.Known(); known>>p&1 == 0 && known>>s.BestSeat&1 == 1 {
+		if key > s.BestKey {
+			s.Beat[p] += s.TrickPts + int16(cards.Points())
+		} else {
+			s.Fed[p] += int16(cards.Points())
+		}
+	}
 }
 
 func (s *State) endTrick() {
