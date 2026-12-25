@@ -1,0 +1,105 @@
+package bot
+
+import (
+	"math/rand/v2"
+	"testing"
+
+	"ffl/internal/game"
+)
+
+func bots() map[string]Bot {
+	return map[string]Bot{"greedy": Greedy{}, "rules": NewRules(Default())}
+}
+
+// Every action must be legal, and must not change when the cards the seat
+// can't see are dealt again.
+func TestBotsAreLegalAndBlind(t *testing.T) {
+	for name, b := range bots() {
+		for _, n := range []int{7, 8, 9} {
+			t.Run(name+string(rune('0'+n)), func(t *testing.T) {
+				t.Parallel()
+				r := rand.New(rand.NewPCG(1, uint64(n)))
+				for seed := uint64(0); seed < 60; seed++ {
+					cfg := game.MustConfig(n)
+					cfg.SplitTriple = seed%4 == 0
+					levels := make([]int, n)
+					for i := range levels {
+						levels[i] = 3 + r.IntN(12)
+					}
+					s := game.NewRound(cfg, seed, levels, 0, 0)
+					for s.Phase != game.Done {
+						v := s.View(s.ToAct)
+						a := b.Act(v)
+						other := v.Sample(r, nil)
+						if got := b.Act(other.View(s.ToAct)); got != a {
+							t.Fatalf("seed %d %v: saw hidden cards: %v then %v", seed, s.Phase, a, got)
+						}
+						if err := s.Apply(&a); err != nil {
+							t.Fatalf("seed %d %v: illegal %+v", seed, s.Phase, a)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// Sampled rounds must fit everything public, and still be playable.
+func TestSampleFits(t *testing.T) {
+	b := NewRules(Default())
+	r := rand.New(rand.NewPCG(3, 3))
+	bad, total := 0, 0
+	for seed := uint64(0); seed < 150; seed++ {
+		cfg := game.MustConfig(7 + int(seed%3))
+		s := game.NewRound(cfg, seed, nil, 0, 0)
+		for s.Phase != game.Done {
+			for seat := int8(0); int(seat) < cfg.Players; seat++ {
+				o := s.View(seat).Sample(r, nil)
+				if o.Hands[seat] != s.Hands[seat] || o.HandN != s.HandN {
+					t.Fatal("own hand or hand sizes changed")
+				}
+				var all game.Hand
+				for p := range o.Hands {
+					if o.Hands[p].Count() != int(o.HandN[p]) {
+						t.Fatalf("seat %d has %d cards, want %d", p, o.Hands[p].Count(), o.HandN[p])
+					}
+					for c, k := range o.Hands[p] {
+						all[c] += k
+						if k > 0 && s.Phase == game.PlayPhase && o.Void[p]>>o.Ctx.Group[c]&1 == 1 {
+							bad++
+						}
+					}
+				}
+				total++
+				if s.Phase == game.PlayPhase {
+					for c := range all {
+						if all[c]+o.Seen[c]+o.Buried[c] != 3 {
+							t.Fatalf("%d copies of %s", all[c]+o.Seen[c]+o.Buried[c], game.CardName(game.Card(c)))
+						}
+					}
+				}
+			}
+			a := b.Act(s.View(s.ToAct))
+			if err := s.Apply(&a); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if bad > 0 {
+		t.Fatalf("%d of %d samples broke a void", bad, total)
+	}
+}
+
+func benchRound(b *testing.B, bot Bot) {
+	cfg := game.MustConfig(7)
+	for i := 0; i < b.N; i++ {
+		s := game.NewRound(cfg, uint64(i), nil, 0, 0)
+		for s.Phase != game.Done {
+			a := bot.Act(s.View(s.ToAct))
+			s.Do(&a)
+		}
+	}
+}
+
+func BenchmarkGreedyRound(b *testing.B) { benchRound(b, Greedy{}) }
+func BenchmarkRulesRound(b *testing.B)  { benchRound(b, NewRules(Default())) }
