@@ -26,7 +26,7 @@ var reportParts = []struct {
 	run  func(*reporter) error
 }{
 	{"findings", (*reporter).findings}, {"versus", (*reporter).versus}, {"sizes", (*reporter).sizes}, {"league", (*reporter).league}, {"balance", (*reporter).balance},
-	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"joining", (*reporter).joining}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
+	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"joining", (*reporter).joining}, {"timing", (*reporter).timing}, {"cashing", (*reporter).cashing}, {"overrules", (*reporter).overrules}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
 	{"habits", (*reporter).habits}, {"solo", (*reporter).solo}, {"fields", (*reporter).fields}, {"champs", (*reporter).champs}, {"atj", (*reporter).atJ}, {"curve", (*reporter).curve},
 }
 
@@ -121,7 +121,10 @@ func (r *reporter) findings() error {
 	return nil
 }
 
-const theNetwork = "The self-taught network instead of the tuned rules"
+const (
+	theNetwork = "The self-taught network instead of the tuned rules"
+	theHabits  = "The network's two habits on top of the tuned rules"
+)
 
 func (r *reporter) versus() (err error) {
 	r.Versus, err = r.compare([]versus{
@@ -139,8 +142,9 @@ func (r *reporter) versus() (err error) {
 		{"The network, but only as landlord", lab.Seat, "rules", "rules", "learned@landlord"},
 		{"The network, but only while its card is called", lab.Seat, "rules", "rules", "learned@friend"},
 		{"The network, but only as a peasant", lab.Seat, "rules", "rules", "learned@peasant"},
-		{"All friends join whoever is winning", lab.Friend, "rules", "rules", "count50"},
-		{"Joining whoever is winning where everybody does", lab.Seat, "count50", "rules", "count50"},
+		{"All friends join whoever is winning", lab.Friend, "rules", "rules", "count"},
+		{"Joining whoever is winning where everybody does", lab.Seat, "count", "rules", "count"},
+		{theHabits, lab.Seat, "rules", "rules", lab.Taught},
 	}, 100, r.n)
 	return err
 }
@@ -161,6 +165,9 @@ func (r *reporter) sizes() error {
 			return nil
 		}
 		if err := add(lab.Compare(cfg, theNetwork, lab.Seat, "rules", "rules", "learned", r.seeds(500+100*k), r.n)); err != nil {
+			return err
+		}
+		if err := add(lab.Compare(cfg, theHabits, lab.Seat, "rules", "rules", lab.Taught, r.seeds(550+100*k), r.n)); err != nil {
 			return err
 		}
 		for i, p := range lab.Principles {
@@ -213,6 +220,39 @@ func (r *reporter) showing() error {
 	for _, s := range r.Showing {
 		fmt.Printf("%-40s friend %.0f%%, wins %.0f%% then and %.0f%% otherwise  own %+.3f ±%.3f  team %+.3f ±%.3f\n", s.Name, 100*s.Friend, 100*s.AsFriend, 100*s.AsPeasant, s.Own.Mean, s.Own.CI, s.Team.Mean, s.Team.CI)
 	}
+	return nil
+}
+
+func (r *reporter) timing() error {
+	r.Timing = nil
+	for i, players := range []int{7, 8, 9} {
+		t := lab.StudyTiming(game.MustConfig(players), r.seeds(410+i), r.n*5)
+		r.Timing = append(r.Timing, t)
+		fmt.Printf("%d players, mark %d:", players, t.Mark)
+		for _, x := range t.Worth {
+			fmt.Printf(" %+d: %+.2f", x.Lead, x.Mean)
+		}
+		fmt.Println()
+	}
+	return nil
+}
+
+func (r *reporter) cashing() error {
+	r.Cashing = lab.StudyCashing(r.cfg, r.seeds(420), r.n*5)
+	for _, x := range r.Cashing {
+		fmt.Printf("%-8s %+.3f ±%.3f  takes its trick %.0f%%  (%d)\n", x.ID, x.Mean, x.CI, 100*x.Takes, x.N)
+	}
+	return nil
+}
+
+func (r *reporter) overrules() error {
+	r.Overrule = lab.StudyOverrules(r.cfg, r.seeds(425), r.n*5)
+	all := 0.0
+	for _, x := range r.Overrule {
+		all += x.Gain.Mean
+		fmt.Printf("%-8s %.3f times a round  %+.4f ±%.4f\n", x.ID, x.Times, x.Gain.Mean, x.Gain.CI)
+	}
+	fmt.Printf("together %+.4f\n", all)
 	return nil
 }
 

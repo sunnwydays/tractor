@@ -1,5 +1,5 @@
 import { el, pct, signed } from './table.js';
-import { bars, diverge, dots, INK, lines } from './charts.js';
+import { bar, bars, diverge, dots, INK, lines } from './charts.js';
 
 // found is the first part of the Playbook: what the studies in the report say,
 // one fact with one picture each.
@@ -28,6 +28,38 @@ export function found(r, people) {
     ], diverge(rows.map(x => ({ name: style(x.name), value: x.mean, ci: x.ci, tip: `<b>${style(x.name)}</b>, ${plus(x.mean)} ± ${x.ci.toFixed(2)} levels a round<br>${people.find(p => p.name === x.name)?.about ?? ''}` })), { label: 'What one player gains by style', show: plus, left: 170 }), cap(`Levels a round for one player who switches to this style, when everybody else plays like ${style(f.who[0])}`));
   }
 
+  if (r.overrules) {
+    const NAMES = { show: 'Shows its called card earlier', keep: 'Keeps its called card longer', cash: 'Cashes a lone ace', call: 'Calls other friends', ruff: 'Discards instead of trumping', bury: 'Buries other cards', declare: 'Declares differently', rest: 'Plays any other card' };
+    const o = r.overrules, sum = (list, f) => list.reduce((s, x) => s + f(x), 0), all = sum(o, x => x.gain.mean), rest = o.find(x => x.id === 'rest'), card = sum(o.filter(x => x.id === 'show' || x.id === 'keep'), x => x.gain.mean) / all, top = Math.max(...o.map(x => x.gain.mean));
+    const t = el('<table class="edge"><thead><tr><th>What it does differently</th><th class="r">In 100 rounds</th><th class="r">Worth each time</th><th>Levels a round</th></tr></thead><tbody></tbody></table>');
+    [...o].sort((a, b) => b.gain.mean - a.gain.mean).forEach(x => {
+      const row = el(`<tr><td>${NAMES[x.id]}</td><td class="r">${Math.round(100 * x.times)}</td><td class="r">${plus(x.gain.mean / x.times)}</td><td></td></tr>`);
+      row.lastChild.append(bar(x.gain.mean, top, `${NAMES[x.id]}: ${signed(x.gain.mean, 4)} ± ${x.gain.ci.toFixed(4)} levels a round`, { show: v => signed(v, 3), less: 6 }));
+      t.lastChild.append(row);
+    });
+    fact('Where its edge comes from', [
+      `The network and the tuned rules want different things ${sum(o, x => x.times).toFixed(1)} times a round. Each time, both ways can be played to the end to see what the difference is worth. Added up, that is all of the <b>${plus(all)}</b> levels a round the network gains.`,
+      `<b>${pct(card)}</b> of it comes from one question: show the called card now, or keep it? Most of the time it simply plays another card, and that adds only ${plus(rest.gain.mean)}.`,
+    ], t, cap('One player among the tuned rules, who follows the network whenever the two disagree'));
+  }
+
+  const HABITS = "The network's two habits on top of the tuned rules", habits = r.versus?.find(f => f.title === HABITS);
+  if (habits && instinct && bigger && r.sizes[HABITS]) {
+    const rows = [[7, habits, instinct], ...bigger.map((x, i) => [x.players, r.sizes[HABITS][i], x])].map(([players, two, all]) => ({ players, two: { mean: two.diff ?? two.mean, ci: two.ci }, all: { mean: all.diff ?? all.mean, ci: all.ci } }));
+    const hi = Math.max(...rows.flatMap(x => [x.two, x.all]).map(x => x.mean + x.ci)) + 0.02, share = x => x.two.mean / x.all.mean, t = el('<table class="show"><thead><tr><th>Players</th><th class="r">Two habits get you</th><th>Levels a round</th></tr></thead><tbody></tbody></table>');
+    rows.forEach(x => {
+      const row = el(`<tr><td><b>${x.players}</b></td><td class="r">${pct(share(x))} of it</td><td></td></tr>`);
+      row.lastChild.append(dots([{ ...x.two, color: INK.text, name: 'Two habits' }, { ...x.all, color: INK.gold, name: 'The whole network' }], [0, hi]));
+      t.lastChild.append(row);
+    });
+    const link = title => `<a href="#playbook?see=${encodeURIComponent(title)}">`;
+    fact('Two habits you can copy', [
+      'You can’t play like a neural network, but most of what this one found out fits in two sentences:',
+      `When your card is called, ${link('Join whoever is winning')}see who is winning before you show it</a>. When you are the landlord, ${link('Cash your lone aces first')}cash your lone aces</a> before anybody has led their suit.`,
+      `Add these two to the tuned rules and you get <b>${pct(Math.min(...rows.map(share)))} to ${pct(Math.max(...rows.map(share)))}</b> of what the whole network gains. <a href="#lab?${new URLSearchParams({ scope: 'seat', field: 'rules', base: '', variant: 'count:Cash=50' })}">Check it yourself</a>`,
+    ], t, cap('<i class="key you"></i> the tuned rules with the two habits <i class="key gold"></i> the whole network, both against the tuned rules alone'));
+  }
+
   const holds = r.tells?.holders.filter(h => h.hidden && h.n > 500) ?? [];
   if (holds.length) {
     const worst = holds.reduce((a, b) => (b.fills < a.fills ? b : a));
@@ -52,20 +84,36 @@ export function found(r, people) {
     ], t, cap('<i class="key you"></i> you <i class="key gold"></i> the landlord’s team, both against waiting for a good moment'));
   }
 
-  if (r.joining && r.showing?.length > 5) {
-    const [rules, net] = r.joining, [, wait, , count, trial, best] = r.showing, all = net.show, step = all[1].lead - all[0].lead, at = lead => (lead - all[0].lead) / step;
-    const behind = all[at(-60)], ahead = all[at(120)], flat = rules.show.map(x => x.mean), everyone = r.versus?.find(f => f.scope === 'friend' && f.with === 'count50');
-    const line = (j, name, color) => ({ name, end: name, color, points: j.show.map((x, i) => ({ at: i, v: x.mean, ci: x.ci })) });
-    const score = lead => (lead ? `leads by ${lead}` : 'is level').replace('leads by -', 'trails by ');
+  if (r.timing && r.joining && r.showing?.length > 5) {
+    const [, net] = r.joining, [, , , count, trial, best] = r.showing, at = (list, lead) => list.findIndex(x => x.lead === lead), behind = net.show[at(net.show, -60)], ahead = net.show[at(net.show, 120)];
+    const tables = r.timing.map((t, i) => ({ ...t, color: [INK.gold, INK.text, INK.grey][i] })), leads = tables[0].worth, top = Math.ceil(Math.max(...tables.flatMap(t => t.worth.map(x => Math.abs(x.mean)))) * 2) / 2;
+    const [seven, eight, nine] = tables.map(t => t.mark), everyone = r.versus?.find(f => f.scope === 'friend' && f.with === 'count');
     fact('Join whoever is winning', [
-      `Nobody told the network to look at the score. But while its called card is open, it shows it only <b>${pct(behind.mean)}</b> of the time when the landlord’s side trails by ${-behind.lead}, and <b>${pct(ahead.mean)}</b> when that side leads by ${ahead.lead}. The tuned rules don’t care. So the network wins ${pct(best.asFriend)} of these rounds as a friend and ${pct(best.asPeasant)} as a peasant, the rules ${pct(wait.asFriend)} and ${pct(wait.asPeasant)}.`,
-      `You can do it by counting: keep your card until the landlord’s side has <b>50 points more</b> than everybody else, leaving out your own, and then show it. That is worth <b>${plus(count.own.mean)}</b> levels in every round in which your card is called. Playing the round out 40 times before each decision gets ${plus(trial.own.mean)}, and playing like the network all the way ${plus(best.own.mean)}.`,
-      ...(everyone ? [`If every friend does this, landlords win ${pct(everyone.winTo)} of the rounds instead of ${pct(everyone.winFrom)}.`] : []),
-    ], lines([line(net, 'Network', INK.gold), line(rules, 'Tuned rules', INK.grey)], {
-      label: 'How often a player shows a called card, by the lead of the landlord’s side', width: 640, height: 270, right: 96, count: all.length, now: at(50),
-      ticks: all.map((x, i) => ({ at: i, text: i === 0 ? `≤ −${-x.lead}` : i === all.length - 1 ? `${x.lead}+` : x.lead < 0 ? `−${-x.lead}` : x.lead })).filter((_, i) => i % 2 === 0),
-      tip: i => `The landlord’s side <b>${score(all[i].lead)}</b> and wins ${pct(all[i].chance)} of the time from here<br>The network shows its card ${pct(all[i].mean)} of the time, the tuned rules ${pct(rules.show[i].mean)}`,
-    }), cap('How often a player shows a called card, by how many points the landlord’s side leads. The dashed line is a lead of 50.'));
+      `Until you show your called card you can still end up on either side, so look at the score first. Take the points of the landlord and everybody who has joined, and subtract those of everybody else. Leave out your own, and count the points on the table for whoever is winning them.`,
+      `With 7 players, show your card once that lead is about <b>${seven}</b>. With 9 players <b>${nine}</b> will do, and with 8 the landlord’s side only ${eight ? `needs ${eight}` : 'mustn’t be behind'}. This is worth <b>${plus(count.own.mean)}</b> levels in every round in which your card is called${Math.abs(count.own.mean - trial.own.mean) < Math.hypot(count.own.ci, trial.own.ci) ? ', as much as playing the round out 40 times before each decision' : `, playing the round out 40 times before each decision ${plus(trial.own.mean)}`}.`,
+      `The network does it too, and nobody told it to: it shows its card <b>${pct(behind.mean)}</b> of the time when the landlord’s side trails by ${-behind.lead}, and <b>${pct(ahead.mean)}</b> when that side leads by ${ahead.lead}. That gets it ${plus(best.own.mean)}.${everyone ? ` If every friend did it, landlords would win ${pct(everyone.winTo)} of the rounds instead of ${pct(everyone.winFrom)}.` : ''}`,
+    ], lines(tables.map(t => ({ name: `${t.players} players`, end: `${t.players} players`, color: t.color, points: t.worth.map((x, i) => ({ at: i, v: x.mean })) })), {
+      label: 'What showing a called card is worth, by the lead of the landlord’s side', width: 640, height: 300, right: 76, low: -top, high: top, count: leads.length, show: v => (v ? plus(v) : '0'),
+      marks: tables.map(t => ({ at: at(leads, t.mark), v: t.worth[at(leads, t.mark)].mean, color: t.color })),
+      ticks: leads.map((x, i) => ({ at: i, text: i === 0 ? `≤ −${-x.lead}` : i === leads.length - 1 ? `${x.lead}+` : x.lead < 0 ? `−${-x.lead}` : x.lead })).filter((_, i) => i % 2 === 0),
+      tip: i => `The landlord’s side <b>${leads[i].lead ? `leads by ${leads[i].lead}` : 'is level'}</b>. Showing the card now is worth<br>`.replace('leads by -', 'trails by ') + tables.map(t => `${t.players} players: <b>${plus(t.worth[i].mean)}</b> ± ${t.worth[i].ci.toFixed(2)}`).join('<br>'),
+    }), cap('What it is worth to show the card now instead of keeping it, in levels, by how many points the landlord’s side leads. The dots are the rule of thumb.'));
+  }
+
+  if (r.cashing) {
+    const NAMES = { 0: 'Nobody has led its suit yet', 1: 'Its suit was led once', 2: 'Twice', 3: 'More often', pair: 'You hold a second one', called: 'Its suit is called' };
+    const [fresh, once, twice] = r.cashing, cash = r.findings?.find(f => f.title === 'As landlord, cash lone aces first'), top = Math.max(...r.cashing.map(x => Math.abs(x.mean)));
+    const t = el('<table class="edge both"><thead><tr><th>Your ace</th><th class="r">Takes its trick</th><th>Leading it now is worth</th></tr></thead><tbody></tbody></table>');
+    r.cashing.forEach(x => {
+      const row = el(`<tr><td>${NAMES[x.id]}</td><td class="r"><b>${pct(x.takes)}</b></td><td></td></tr>`);
+      row.lastChild.append(bar(x.mean, top, `${signed(x.mean, 3)} ± ${x.ci.toFixed(3)} levels, from ${x.n.toLocaleString('en')} leads`));
+      t.lastChild.append(row);
+    });
+    if (fresh.mean > fresh.ci) fact('Cash your lone aces first', [
+      `While nobody has led its suit, an ace takes the trick <b>${pct(fresh.takes)}</b> of the time. After one lead of the suit it is ${pct(once.takes)}, after two ${pct(twice.takes)}: more and more players are out of it and trump in.`,
+      `So as landlord, lead your lone aces before anybody else gets to their suits. That is worth <b>${plus(fresh.mean)}</b> levels each time.${cash ? ` A landlord who sticks to it wins <b>${pct(cash.winTo)}</b> of the rounds instead of ${pct(cash.winFrom)}.` : ''}`,
+      'It is too late once the suit has been led, and too early while you can lead two of the same ace together or your friends still have to come out in that suit.',
+    ], t, cap('Levels a landlord gains by leading a sure off-suit ace now, against the lead the tuned rules prefer'));
   }
 
   if (r.tells) {
@@ -140,9 +188,7 @@ export function found(r, people) {
     const show = (h, k) => (h.unit === '%' ? Math.round(h.mean[k]) + '%' : h.mean[k].toFixed(1));
     r.habits.rows.map(h => ({ h, d: Math.abs(h.mean[1] - h.mean[0]), ci: Math.hypot(...h.ci) })).filter(x => x.d > 2 * x.ci && x.d > (x.h.unit === '%' ? 3 : 0.08 * Math.max(...x.h.mean))).sort((a, b) => b.d / Math.max(...b.h.mean) - a.d / Math.max(...a.h.mean))
       .forEach(({ h }) => t.lastChild.append(el(`<tr><td>${h.name}</td><td class="r dim">${show(h, 0)}</td><td class="r"><b>${show(h, 1)}</b></td></tr>`)));
-    const as = scope => r.versus?.find(f => f.scope === scope && f.with === 'learned'), lord = as('landlord'), friend = as('friend'), held = r.versus?.find(f => f.with === 'learned@friend');
-    const roles = [held && instinct && held.diff > 0.5 * instinct.diff ? `Most of what it gains, <b>${size(held.diff)}</b> of ${size(instinct.diff)} levels a round, comes from the rounds in which its card is called. It <a href="#playbook?see=${encodeURIComponent('Join whoever is winning')}">joins whoever is winning</a>${friend?.diff < -friend?.ci ? `, which costs the landlord’s team ${size(friend.diff)}` : ''}.` : '',
-      lord && lord.diff > lord.ci ? `As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.` : ''].filter(Boolean);
+    const lord = r.versus?.find(f => f.scope === 'landlord' && f.with === 'learned');
     const habit = name => r.habits.rows.find(h => h.name === name)?.mean, buried = habit('Points buried'), last = habit('Its side wins the last trick'), alone = r.versus?.find(f => f.with === 'learned:bury');
     if (buried && last && alone && buried[1] > buried[0] + 2 && last[1] > last[0] + 5 && alone.diff < alone.ci) {
       fact('Only bury points you can defend', [
@@ -151,7 +197,7 @@ export function found(r, people) {
       ], bars([{ name: 'Network', value: last[1] / 100, tip: `Buries ${buried[1].toFixed(1)} points` }, { name: 'Tuned rules', value: last[0] / 100, on: false, tip: `Bury ${buried[0].toFixed(1)} points` }], { label: 'How often the landlord’s side wins the last trick', show: v => pct(v), top: 1, left: 130 }), cap('How often the landlord’s side wins the last trick'));
     }
     fact('What the network does differently', [
-      'It knows what the tuned rules would do and learned by itself when something else ends better. These are the habits it came up with.', ...(roles.length ? [roles.join(' ')] : []),
+      'It knows what the tuned rules would do and learned by itself when something else ends better. These are the habits it came up with.', ...(lord && lord.diff > lord.ci ? [`As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.`] : []),
     ], t);
   }
 

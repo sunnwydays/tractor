@@ -8,7 +8,7 @@ export function leaves(r) {
     const f = r.findings?.find(x => x.title === title), weak = (r.sizes?.[title] ?? []).filter(x => x.mean <= x.ci).map(x => x.players);
     return f && f.diff > f.ci && { text, note: note ?? (weak.length ? `No help with ${weak.join(' or ')} players.` : ''), worth: f.diff, to: title };
   };
-  const [hide, , rush, join] = r.showing ?? [], doubt = r.tells?.holders.find(h => h.have === 1 && h.hidden === 2);
+  const [hide, , rush, join] = r.showing ?? [], marks = r.timing?.map(t => t.mark), doubt = r.tells?.holders.find(h => h.have === 1 && h.hidden === 2);
   const clue = name => r.tells?.tells.find(t => t.name === name) ?? { weight: 0, ci: 0 };
   const lost = r.solo?.filter(s => s.gain.mean + s.gain.ci < 0).at(-1);
   const few = r.thinking?.[0].rules, [waits] = r.atJ ?? [], equal = 1 / (r.atJ?.length || 1), exact = v => (v * 100).toFixed(1) + '%';
@@ -24,10 +24,11 @@ export function leaves(r) {
       idea('Never bury an off-suit ace', 'Never bury an off-suit ace'),
       idea('Bury no points', 'Keep points out of the kitty'),
       idea('Lead trumps often', 'As landlord, lead trumps often'),
+      idea('Cash lone aces first', 'As landlord, cash lone aces first', 'Before anybody has led their suit.'),
     ]],
     ['友', 'red', 'Your card is called', [
       doubt && { text: 'Count the copies first', note: `With two more hidden, the call ends up yours ${pct(doubt.fills)} of the time.`, to: 'A called card is no promise' },
-      join && join.own.mean > join.own.ci && { text: 'Keep it until the landlord’s side is 50 points ahead, then show it', note: 'Don’t count your own points.', worth: join.own.mean, who: 'you', to: 'Join whoever is winning' },
+      marks && join?.own.mean > join.own.ci && { text: `Show it once the landlord’s side leads by ${marks[0]} points`, note: `By ${marks[2]} with 9 players. With 8 it only ${marks[1] ? `needs ${marks[1]}` : 'mustn’t be behind'}. Leave out your own points.`, worth: join.own.mean, who: 'you', to: 'Join whoever is winning' },
       hide && -hide.own.mean > hide.own.ci && { text: 'Don’t hide it to the end', worth: -hide.own.mean, who: 'you', to: 'The friend’s dilemma' },
       rush && -rush.team.mean > rush.team.ci && { text: 'For the team, wait until it wins something', worth: -rush.team.mean, who: 'team', to: 'The friend’s dilemma' },
     ]],

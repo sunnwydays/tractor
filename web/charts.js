@@ -249,13 +249,14 @@ export function dots(marks, [lo, hi]) {
   return g;
 }
 
-// bar is a small signed bar from a middle line.
-export function bar(v, top, tip) {
-  const W = 220, H = 20, w = (Math.abs(v) / top) * 76, up = v >= 0;
+// bar is a small signed bar from a line; o.less is the room for less than nothing.
+export function bar(v, top, tip, { show = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(2), less = 80 } = {}) {
+  const W = less + 140, H = 20, w = (Math.abs(v) / top) * 76, up = v >= 0;
   const g = svg(W, H, 'signed', tip);
-  g.append(s('rect', { x: up ? 80 : 80 - w, y: 5, width: Math.max(1, w), height: 10, rx: 2, fill: up ? INK.gold : INK.grey }));
-  g.append(s('line', { x1: 80, x2: 80, y1: 0, y2: H, stroke: '#53605b' }));
-  g.append(s('text', { x: 168, y: 14.5, class: 'value' }, (up ? '+' : '−') + Math.abs(v).toFixed(2)));
+  g.style.width = W + 'px';
+  g.append(s('rect', { x: up ? less : less - w, y: 5, width: Math.max(1, w), height: 10, rx: 2, fill: up ? INK.gold : INK.grey }));
+  g.append(s('line', { x1: less, x2: less, y1: 0, y2: H, stroke: '#53605b' }));
+  g.append(s('text', { x: less + 88, y: 14.5, class: 'value' }, show(v)));
   hover(g, tip);
   return g;
 }

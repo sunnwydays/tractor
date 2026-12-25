@@ -27,5 +27,6 @@ var Principles = []Principle{
 	{"last-trick", "Card sense", "Save your top trumps for the last trick", "It takes the kitty. Holding them back costs tricks before that, though.", Seat, "KeepLate=0", "KeepLate=3"},
 	{"void-play", "Card sense", "Run out of an off suit early", "Discard from short suits so that you can trump later.", Seat, "VoidGain=0", ""},
 	{"read-friends", "Card sense", "Guess the friends from how they play", "Watch who feeds the landlord and who takes tricks away.", Peasant, NoTells, ""},
-	{"join", "Playing as a friend", "For yourself: join whoever is winning", "Keep the called card until the landlord's side is 50 points ahead, then show it.", Seat, "", "count50"},
+	{"join", "Playing as a friend", "For yourself: join whoever is winning", "Keep the called card until the landlord's side leads by 40 points, or 20 with 9 players. With 8 it only mustn't be behind.", Seat, "", "count"},
+	{"cash", "Leading", "As landlord, cash lone aces first", "A single ace of a suit that nobody has led yet takes its trick now. Later somebody is out of the suit and trumps it.", Landlord, "", "Cash=50"},
 }

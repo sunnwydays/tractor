@@ -19,7 +19,7 @@ var Characters = []Character{
 	{"Kai", "the Beginner", "Grabs points when they are there and plans nothing.", "greedy"},
 	{"Ivy", "the Ghost", "Hides being a friend for as long as the rules allow.", "rules:Reveal=-25,RevealRace=0"},
 	{"Raj", "the Hammer", "Leads trumps, then leads more trumps.", "rules:DrawLL=12,DrawP=12"},
-	{"Sun", "the Fair-weather Friend", "Keeps a called card until the landlord's side is 50 points ahead, and then joins in.", "count50"},
+	{"Sun", "the Student", "Plays the tuned rules with two habits copied from Ana: joins whoever is winning, and cashes lone aces first.", Taught},
 }
 
 // FindCharacter looks one up by name.

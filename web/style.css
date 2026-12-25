@@ -278,7 +278,7 @@ svg .axis.strong { fill: var(--text); font-weight: 600; }
 .tip .chip { width: 10px; height: 10px; vertical-align: -1px; }
 .town .styles th, .town .styles td { padding: 3px 10px 3px 0; } .town .styles button { padding: 2px 9px; font-size: 13px; }
 .styles .gone td:nth-child(-n+3) { opacity: .55; }
-svg.signed { width: 220px; height: 20px; display: block; } svg.signed .value { fill: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+svg.signed { height: 20px; display: block; } svg.signed .value { fill: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
 .town .verdict { font-size: 17px; margin: 22px 0 0; max-width: none; }
 @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
 .town .styles td:last-child { white-space: nowrap; }
@@ -318,7 +318,9 @@ svg.chart .name.plain { font-weight: 400; }
 svg.dots { width: 100%; min-width: 180px; display: block; }
 .key.you { background: var(--text); border-radius: 50%; } .show + .cap .key { border-radius: 50%; }
 .show td:last-child, .show th:last-child { width: 46%; padding-right: 0; }
-@media (max-width: 860px) { .fact { grid-template-columns: 1fr; gap: 16px; } .pic { overflow-x: auto; } .pic svg { min-width: 480px; } .pic svg.dots { min-width: 180px; } }
+.edge td:last-child, .edge th:last-child { width: 146px; padding-right: 0; } .edge.both :is(td, th):last-child { width: 220px; }
+@media (max-width: 560px) { .edge :is(th, td):nth-child(3):not(:last-child) { display: none; } }
+@media (max-width: 860px) { .fact { grid-template-columns: 1fr; gap: 16px; } .pic { overflow-x: auto; } .pic svg { min-width: 480px; } .pic svg.dots { min-width: 180px; } .pic svg.signed { min-width: 0; } }
 
 /* town: who gets in where */
 .doc .doors th:first-child { text-align: left; padding: 2px 14px 2px 0; } .doors .chip { margin-right: 5px; }

@@ -1,8 +1,10 @@
 package lab
 
 import (
+	"math"
 	"testing"
 
+	"ffl/internal/bot"
 	"ffl/internal/game"
 )
 
@@ -32,6 +34,39 @@ func TestStudies(t *testing.T) {
 		}
 		if s[0].Show[0].Chance >= s[0].Show[len(s[0].Show)-1].Chance {
 			t.Error("a lead doesn't help the landlord")
+		}
+	})
+	t.Run("timing", func(t *testing.T) {
+		t.Parallel()
+		for _, players := range []int{7, 8} {
+			for _, x := range StudyTiming(game.MustConfig(players), 1, 3000).Worth {
+				if off := x.Lead - bot.Mark(players); off >= 60 && x.Mean < 0 || off <= -60 && x.Mean > 0 {
+					t.Errorf("%d players: %+v", players, x)
+				}
+			}
+		}
+	})
+	t.Run("cashing", func(t *testing.T) {
+		t.Parallel()
+		s := StudyCashing(cfg, 1, 3000)
+		if fresh, late, pair := s[0], s[3], s[4]; fresh.Mean < fresh.CI || late.Mean > late.CI || pair.Mean > -pair.CI || late.N == 0 {
+			t.Errorf("%+v", s)
+		}
+	})
+	t.Run("overrules", func(t *testing.T) {
+		t.Parallel()
+		const n = 400
+		parts, whole := 0.0, 0.0
+		for _, x := range StudyOverrules(cfg, 1, n) {
+			parts += x.Gain.Mean
+		}
+		rules, net := bot.NewRules(bot.Default()), bot.NewLearned(bot.Trained())
+		for seed := uint64(1); seed <= n; seed++ {
+			st, me := Deal(cfg, seed), int8(seed%7)
+			whole += (finish(st, me, net, rules) - finish(st, me, rules, rules)) / n
+		}
+		if math.Abs(parts-whole) > 1e-9 || whole == 0 {
+			t.Errorf("the parts add up to %f, not %f", parts, whole)
 		}
 	})
 	t.Run("solo", func(t *testing.T) {
