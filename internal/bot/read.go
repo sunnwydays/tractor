@@ -2,6 +2,7 @@ package bot
 
 import (
 	"math"
+	"sync"
 
 	"ffl/internal/game"
 )
@@ -28,11 +29,17 @@ type read struct {
 	have [5]bool
 	p    [5][game.MaxPlayers]float64
 	lnq  [5][game.MaxPlayers]float64
-	f    facts // about the candidate being scored
+	keep costs  // what the cards I hold are worth to me
+	f    facts  // about the candidate being scored
+	list []cand // room for the candidates
 }
 
+// reads keeps used ones, since simulations need millions.
+var reads = sync.Pool{New: func() any { return new(read) }}
+
 func newRead(v game.View, w *Weights) *read {
-	r := &read{v: v, w: w, x: v.Ctx(), h: v.Hand(), me: v.Seat, n: v.Cfg().Players, un: v.Unseen()}
+	r := reads.Get().(*read)
+	*r = read{v: v, w: w, x: v.Ctx(), h: v.Hand(), me: v.Seat, n: v.Cfg().Players, un: v.Unseen(), list: r.list[:0]}
 	if w.MemTrump == 0 || w.MemHigh == 0 || w.MemLow == 0 {
 		r.forget()
 	}
@@ -45,6 +52,9 @@ func newRead(v game.View, w *Weights) *read {
 	r.sides()
 	return r
 }
+
+// done gives r back; nothing that points into it may be used after.
+func (r *read) done() { reads.Put(r) }
 
 // forget puts the played cards this player doesn't keep track of back among the
 // hidden ones, except those of the trick on the table.
@@ -356,7 +366,6 @@ func (r *read) beats(l *game.Lead, p, key int) float64 {
 
 // keeps values every card I hold.
 func (r *read) keeps() *costs {
-	var out costs
 	w := r.w
 	for g := 0; g < 5; g++ {
 		if r.cnt[g] == 0 {
@@ -378,14 +387,14 @@ func (r *read) keeps() *costs {
 				default:
 					k = w.KeepHigh * f * f
 				}
-				out[c] = k + w.KeepPoint*float64(game.Points(c))
+				r.keep[c] = k + w.KeepPoint*float64(game.Points(c))
 			}
 			for _, c := range r.x.Lev[g][o] {
 				over += int(r.un[c])
 			}
 		}
 	}
-	return &out
+	return &r.keep
 }
 
 // spend is what playing the cards costs me.

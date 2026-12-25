@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"ffl/internal/bot"
@@ -20,6 +21,11 @@ func main() {
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
 		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|puzzles|habits|tells|learn|tune|report [flags]")
 		os.Exit(2)
+	}
+	// Playing rounds leaves a lot of garbage on a small heap. Collecting it less
+	// often makes simulations about half again as fast.
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(1000)
 	}
 	if err := cmds[os.Args[1]](os.Args[2:]); err != nil {
 		fmt.Fprintln(os.Stderr, "ff:", err)

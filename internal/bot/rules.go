@@ -310,7 +310,9 @@ func (b *Rules) Calls(v game.View) []Option {
 // --- playing ---------------------------------------------------------------------
 
 func (b *Rules) eachPlay(v game.View, f func(p *game.Play, score float64)) {
-	newRead(v, &b.W).plays(f)
+	r := newRead(v, &b.W)
+	defer r.done()
+	r.plays(f)
 }
 
 func (r *read) plays(f func(p *game.Play, score float64)) {

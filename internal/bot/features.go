@@ -117,7 +117,7 @@ type cand struct {
 
 // cands lists the scored plays without duplicates, best first.
 func (r *read) cands() []cand {
-	out := make([]cand, 0, 32)
+	out := r.list
 	r.plays(func(p *game.Play, score float64) {
 		for i := range out {
 			if out[i].play == *p {
@@ -138,6 +138,7 @@ func (r *read) cands() []cand {
 		}
 		return 0
 	})
+	r.list = out
 	return out
 }
 

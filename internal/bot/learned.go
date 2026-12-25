@@ -105,6 +105,7 @@ func (q *Ask) Fill(b *Rules, v game.View, keep, extra int, rng *rand.Rand) {
 		return
 	case game.PlayPhase:
 		r := newRead(v, &b.W)
+		defer r.done()
 		cs := r.cands()
 		r.look(&q.State)
 		slots := r.slots()
@@ -115,6 +116,7 @@ func (q *Ask) Fill(b *Rules, v game.View, keep, extra int, rng *rand.Rand) {
 		return
 	}
 	r := newRead(v, &b.W)
+	defer r.done()
 	what, opts := (*read).whatCall, []Option(nil)
 	if v.Phase() == game.Bury {
 		what, opts = (*read).whatBury, b.manyBuries(v)
