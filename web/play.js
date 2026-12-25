@@ -1,13 +1,15 @@
 import {
-  api, callText, card, cardHTML, cardName, cardRow, drawFelt, el, pct, pointsOf, rankName, seatName, signed, sleep,
-  sorted, suitHTML, SUITS, toast, trumpLine, TRUMP,
+  api, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, NAMES, pct, pointsOf, rankName, reasons, seal, seatName,
+  signed, sleep, sorted, SUITS, toast, trumpLine,
 } from './table.js';
+import { hideTip, hover } from './charts.js';
 
 const save = (k, v) => localStorage.setItem('ff.' + k, JSON.stringify(v));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('ff.' + k)) ?? d; } catch { return d; } };
 
 let st = null; // the last reply; kept across pages
 let logs = [];
+let who = {}; // the characters by name
 
 export function play(root) {
   let alive = true, busy = false, picked = new Set(), advice = null, asked = 0;
@@ -18,6 +20,7 @@ export function play(root) {
   const wait = ms => sleep(ms / speed);
   const name = p => seatName(p, 0);
   const fix = t => t.replace(/seat (\d)/g, (_, k) => name(k - 1));
+  cast().then(c => { who = c; }).catch(e => toast(e.message));
 
   // --- drawing ---------------------------------------------------------------
 
@@ -28,7 +31,16 @@ export function play(root) {
   }
 
   function drawTable(d, extra = {}) {
-    drawFelt(felt, d, { human: 0, turn: d.phase === 'done' ? -1 : d.toAct, trick: d.trick, best: d.trick.length ? d.best : -1, friend: advice && coach && advice.friend.length ? advice.friend : null, mid: mid(d), ...extra });
+    const read = advice && coach && advice.friend.length ? advice : null;
+    drawFelt(felt, d, { human: 0, turn: d.phase === 'done' ? -1 : d.toAct, trick: d.trick, best: d.trick.length ? d.best : -1, friend: read?.friend, why: (pod, p) => about(pod, p, d, read), mid: mid(d), ...extra });
+  }
+
+  // about explains a seat: whose style it is, and what gives them away.
+  function about(pod, p, d, read) {
+    const c = d.bots === 'characters' ? who[NAMES[p]] : null;
+    const guess = read && p !== d.landlord && d.slots.some(x => x < 0);
+    if (!c && !guess) return;
+    hover(pod, () => (c ? `<b>${c.name} ${c.style}</b><br>${c.about}` : `<b>${name(p)}</b>`) + (guess ? `<div style="margin-top:6px">On ${d.landlord ? name(d.landlord) + "'s" : 'your'} team: <b>${pct(read.friend[p])}</b></div>${d.friends.includes(p) ? '' : reasons(read.tells[p], read.weights)}` : ''));
   }
 
   function drawHand(cards, d, fresh = []) {
@@ -73,7 +85,7 @@ export function play(root) {
     if (!st || busy) return;
     if (st.rank) {
       const calledMine = st.calls.some((c, i) => st.slots[i] < 0 && st.hand.includes(c.card));
-      const role = st.landlord === 0 ? '<span class="badge">庄</span> Landlord' : st.friends.includes(0) ? '<span class="badge friend">友</span> Friend' : calledMine ? 'You hold a called card' : 'Peasant';
+      const role = st.landlord === 0 ? '<span class="badge">庄</span> Landlord' : st.friends.includes(0) ? '<span class="badge friend">友</span> Friend' : calledMine ? 'You hold a called card' + (coach && advice?.friend.length ? `, ${pct(advice.friend[0])} to be the friend` : '') : 'Peasant';
       bar.append(el(`<span class="say me">${role} · level ${rankName(st.levels[0])}${st.points[0] ? ` · ${st.points[0]} points` : ''}</span>`));
     }
     if (st.phase === 'deal') {
@@ -107,7 +119,7 @@ export function play(root) {
       else box.append(el(`<div class="dim">${st.phase === 'done' ? 'The round is over. Review it to see where levels were won or lost.' : busy ? 'Waiting for your turn' : 'Playing out possible deals…'}</div>`));
     } else box.append(el('<div class="dim">Turn it on to see your options rated.</div>'));
     side.append(box);
-    if (st.rank) side.append(counter());
+    if (st.rank) side.append(counter(st, advice?.unseen));
     const log = el('<section><h3>This round</h3><div class="log"></div></section>');
     logs.slice().reverse().forEach(l => log.lastElementChild.append(el(`<div>${l}</div>`)));
     side.append(log);
@@ -119,8 +131,9 @@ export function play(root) {
   }
 
   function rated(a) {
-    const mine = st.landlord === 0 || (a.friend.length && a.friend[0] > 0.5);
-    const out = [el(`<div><div class="chance"><b class="num">${pct(a.win)}</b><span class="dim">chance your side wins${st.rank ? (mine ? ' (landlord team)' : ' (peasants)') : ''}</span></div><div class="meter"><i style="width:${a.win * 100}%"></i></div></div>`)];
+    const sure = a.friend[0] ?? 0;
+    const side = !st.rank ? '' : sure === 1 || st.landlord === 0 ? ' (landlord team)' : sure ? `. ${pct(sure)} that you become a friend` : ' (peasants)';
+    const out = [el(`<div><div class="chance"><b class="num">${pct(a.win)}</b><span class="dim">chance your side wins${side}</span></div><div class="meter"><i style="width:${a.win * 100}%"></i></div></div>`)];
     const list = el('<div></div>');
     a.options.slice(0, 6).forEach((o, i) => list.append(optionRow(o, i, a, () => {
       if (busy || a !== advice) return;
@@ -133,18 +146,6 @@ export function play(root) {
     })));
     out.push(list);
     return out;
-  }
-
-  function counter() {
-    const left = advice ? advice.unseen : st.seen.map((k, c) => st.cfg.decks - k - st.hand.filter(x => x === c).length - (st.buried || []).filter(x => x === c).length);
-    const ranks = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
-    let pts = 0;
-    left.forEach((k, c) => { pts += k * pointsOf(c); });
-    const cell = c => `<td class="k${left[c]} ${st.group[c] === TRUMP ? 'tr' : ''}" title="${cardName(c)}: ${left[c]} not seen">${left[c] || '·'}</td>`;
-    const trumps = left.reduce((s, k, c) => s + (st.group[c] === TRUMP ? k : 0), 0);
-    return el(`<section><h3>Cards you can't see</h3><table class="counter"><tr><th></th>${ranks.map(r => `<th>${rankName(r)}</th>`).join('')}</tr>
-      ${[0, 1, 2, 3].map(s => `<tr><th>${suitHTML(s)}</th>${ranks.map(r => cell(s * 13 + r - 2)).join('')}</tr>`).join('')}</table>
-      <div class="dim" style="font-size:13px;margin-top:6px">${trumps} trumps, ${left[53]} big and ${left[52]} small jokers, ${pts} points still hidden</div></section>`);
   }
 
   function redraw() {
@@ -162,7 +163,7 @@ export function play(root) {
       const a = await api(`coach?id=${st.id}&worlds=${st.phase === 'deal' ? 60 : 120}`);
       if (tag !== asked || !alive) return;
       advice = a;
-      drawTable(st); drawHand(st.hand, st); drawSide();
+      drawTable(st); drawHand(st.hand, st); drawBar(); drawSide();
     } catch (e) { toast(e.message); }
   }
 
@@ -215,7 +216,8 @@ export function play(root) {
         Object.assign(d, { rank: next.rank, suit: next.suit, group: next.group, order: next.order, landlord: e.seat, phase: 'play', calls: [], slots: [] });
         drawTable(d); drawHand(e.seat === 0 ? next.hand : d.hand.length ? d.hand : known, d);
         say(`${name(e.seat)} ${e.seat ? 'is' : 'are'} the landlord and buried ${next.cfg.kitty} cards`);
-        if (e.seat) await wait(700);
+        seal(felt, d.cfg.players, e.seat, '庄', 'gold');
+        if (e.seat) await wait(900);
       } else if (e.kind === 'call' || e.kind === 'solo') {
         d.calls = e.calls; d.slots = e.calls.map(() => -1); d.solo = e.kind === 'solo'; d.landlord = e.seat;
         say(e.kind === 'solo' ? `${name(e.seat)} went solo` : `${name(e.seat)} called ${e.calls.map(callText).join(', ')}`);
@@ -236,7 +238,8 @@ export function play(root) {
           fresh.forEach(f => say(`${name(f)} ${f ? 'is' : 'are'} a friend`));
           say(`${name(e.winner)} took the trick${e.points ? ` with ${e.points} points` : ''}`);
           drawTable(d, { turn: e.winner, best: e.winner });
-          await wait(1100);
+          fresh.forEach(f => seal(felt, d.cfg.players, f, '友', 'red'));
+          await wait(fresh.length ? 1500 : 1100);
         }
       }
     }
@@ -258,15 +261,21 @@ export function play(root) {
   }
 
   function setup() {
-    const last = load('setup', { players: 7, bots: 'rules', level: 3 });
+    const last = load('setup', { players: 7, bots: 'characters', level: 3 });
     const s = sheet(`<h2>New match</h2><div class="dim">You against bots, on your house rules. Win by defending A as landlord.</div>
       <form><div class="form">
       <label for="p">Players</label><select id="p"><option>7</option><option>8</option><option>9</option></select>
-      <label for="b">Opponents</label><select id="b"><option value="greedy">Simple</option><option value="rules">Strong</option><option value="search20">Strongest (they simulate every move, slower)</option></select>
+      <label for="b">Opponents</label><select id="b"><option value="characters">Characters, each with a style of their own</option><option value="greedy">Simple</option><option value="rules">Strong</option><option value="learned">Self-taught, the strongest style</option><option value="search20">Calculating (they simulate every move, slower)</option></select>
       <label for="l">Starting level</label><select id="l">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(r => `<option value="${r}">${rankName(r)}</option>`).join('')}</select>
       <label for="s">Seed</label><input id="s" inputmode="numeric" pattern="[0-9]*" placeholder="random; the same seed deals the same cards">
-      </div><div class="acts"></div></form>`);
+      </div><div class="meet"></div><div class="acts"></div></form>`);
+    const meet = async () => {
+      const box = s.querySelector('.meet'), all = await cast();
+      box.replaceChildren(...(s.querySelector('#b').value === 'characters' ? NAMES.slice(1, +s.querySelector('#p').value) : []).map(n => el(`<div><b>${n}</b> ${all[n].style}<div class="dim">${all[n].about}</div></div>`)));
+    };
+    s.querySelector('#p').onchange = s.querySelector('#b').onchange = meet;
     s.querySelector('#p').value = last.players; s.querySelector('#b').value = last.bots; s.querySelector('#l').value = last.level;
+    meet().catch(e => toast(e.message));
     const acts = s.querySelector('.acts');
     if (st) { const c = button('Cancel', () => s.remove()); c.type = 'button'; acts.append(c); }
     acts.append(button('Deal', () => {}, true));
@@ -285,34 +294,38 @@ export function play(root) {
   function caller() {
     let suit = [0, 1, 2, 3].find(x => x !== st.suit);
     const lens = [0, 1, 2, 3].map(s => st.hand.filter(c => st.group[c] === s).length);
-    const n = {};
+    const picks = new Set(); // "card:which copy"
     const have = c => [...st.hand, ...(st.buried || [])].filter(x => x === c).length;
     const s = sheet('<h2>Call your friends</h2><div class="dim"></div><div class="caller"></div><div class="acts"></div>');
+    const nth = ['', '1st', '2nd', '3rd'];
+    const says = (mine, dead) => (dead ? 'You hold the rest, so every other copy is a friend.' : mine.length > 1 ? 'The first two copies played join you.'
+      : mine[0] === 1 ? 'The first copy played joins you.' : `Only the ${nth[mine[0]]} copy played joins you. Everybody who holds one will hope.`);
     const draw = () => {
-      const total = Object.values(n).reduce((a, b) => a + b, 0);
-      s.querySelector('.dim').textContent = `Pick ${st.cfg.friends} cards in one suit. Whoever plays them joins you.`;
+      s.querySelector('.dim').textContent = `Pick ${st.cfg.friends} copies in one suit. Whoever plays them joins you.`;
       const body = s.querySelector('.caller');
       body.replaceChildren();
       const line = el('<div class="line"></div>');
-      [0, 1, 2, 3].filter(x => x !== st.suit).forEach(x => {
-        const b = button(`${SUITS[x]} you hold ${lens[x]}`, () => { suit = x; Object.keys(n).forEach(k => delete n[k]); draw(); }, x === suit);
-        line.append(b);
-      });
+      [0, 1, 2, 3].filter(x => x !== st.suit).forEach(x => line.append(button(`${SUITS[x]} you hold ${lens[x]}`, () => { suit = x; picks.clear(); draw(); }, x === suit)));
       body.append(line);
       const cards = [...Array(13).keys()].map(r => suit * 13 + 12 - r).filter(c => st.group[c] === suit).slice(0, 5);
       const calls = [];
       for (const c of cards) {
-        const k = n[c] || 0, dead = k > 0 && have(c) === st.cfg.decks - k;
-        for (let o = 1; o <= k; o++) calls.push({ card: c, ordinal: o, alive: !dead });
-        const row = el(`<div class="line"><b style="width:46px">${cardHTML(c)}</b><span class="dim" style="width:92px">you have ${have(c)}</span></div>`);
-        row.append(button('−', () => { n[c] = k - 1; draw(); }, false, !k), el(`<span class="num" style="width:16px;text-align:center">${k}</span>`), button('+', () => { n[c] = k + 1; draw(); }, false, total >= st.cfg.friends || have(c) + k >= st.cfg.decks));
-        if (k) row.append(el(`<span>${dead ? 'dead: every other copy is a friend' : 'alive: the first ' + (k > 1 ? k + ' copies' : 'copy') + ' played'}</span>`));
+        const free = st.cfg.decks - have(c), mine = [1, 2, 3].filter(o => picks.has(c + ':' + o)), dead = mine.length > 0 && mine.length === free;
+        mine.forEach(o => calls.push({ card: c, ordinal: o, alive: !dead }));
+        const row = el(`<div class="line"><b style="width:40px">${cardHTML(c)}</b><span class="dim" style="width:84px">you have ${have(c)}</span></div>`);
+        for (let o = 1; o <= free; o++) {
+          const id = c + ':' + o, b = button(nth[o], () => { picks.has(id) ? picks.delete(id) : picks.add(id); draw(); }, picks.has(id), !picks.has(id) && picks.size >= st.cfg.friends);
+          b.setAttribute('aria-pressed', picks.has(id));
+          b.classList.add('nth');
+          row.append(b);
+        }
         body.append(row);
+        if (mine.length) body.append(el(`<div class="dim say">${says(mine, dead)}</div>`));
       }
       const acts = s.querySelector('.acts');
       acts.replaceChildren();
       if (st.cfg.allowSolo) acts.append(button('Go solo', () => act({ kind: 'solo' })));
-      acts.append(button('Call', () => act({ kind: 'call', calls }), true, total !== st.cfg.friends));
+      acts.append(button('Call', () => act({ kind: 'call', calls }), true, picks.size !== st.cfg.friends));
     };
     draw();
   }
@@ -326,7 +339,8 @@ export function play(root) {
       <tr><td>Buried points</td><td class="num">${r.kittyPoints}${r.kittyMult ? ` × ${r.kittyMult}` : ', kept by the landlord'}</td></tr>
       <tr><td>Levels gained</td><td class="num">${r.gain}</td></tr></table>
       <table><tr>${st.levels.map((_, i) => `<th>${name(i)}</th>`).join('')}</tr><tr>${st.levels.map((l, i) => `<td class="num">${rankName(l)}${r.newLevels[i] !== l ? ' → <b>' + rankName(r.newLevels[i]) + '</b>' : ''}</td>`).join('')}</tr></table>
-      ${r.gameWinner >= 0 ? `<h2>${name(r.gameWinner)} ${r.gameWinner ? 'wins' : 'win'} the match</h2>` : ''}<div class="acts"></div>`);
+      ${r.gameWinner >= 0 ? `<h2>${name(r.gameWinner)} ${r.gameWinner ? 'wins' : 'win'} the match</h2>` : ''}<div class="same dim">Dealing the same cards to the self-taught bot in your seat…</div><div class="acts"></div>`);
+    compare(s.querySelector('.same'));
     const acts = s.querySelector('.acts');
     acts.append(button('Close', () => s.remove()), button('See all hands', () => { location.hash = 'watch?id=' + st.id; }), button('Review my play', review));
     if (r.gameWinner < 0) acts.append(button('Next round', async () => {
@@ -337,6 +351,20 @@ export function play(root) {
       } catch (e) { toast(e.message); }
     }, true));
     else acts.append(button('New match', setup, true));
+  }
+
+  // compare shows what the bot makes of the same cards in the same company, and
+  // keeps count over all rounds ever played here.
+  async function compare(box) {
+    let d;
+    try { d = await api('duplicate?id=' + st.id); } catch (e) { box.textContent = e.message; return; }
+    const key = `${st.id}:${st.round}`, all = load('skill', { n: 0, sum: 0, sq: 0, last: '' }), gap = d.you.levels - d.bot.levels;
+    if (all.last !== key) { all.n++; all.sum += gap; all.sq += gap * gap; all.last = key; save('skill', all); }
+    const row = (n, x) => `<tr><td>${n}</td><td>${x.role}</td><td class="num">${x.points}</td><td class="num">${signed(x.levels, x.levels % 1 ? 1 : 0)}</td></tr>`;
+    const mean = all.sum / all.n, ci = all.n > 4 ? 1.96 * Math.sqrt(Math.max(all.sq / all.n - mean * mean, 0) / (all.n - 1)) : 0;
+    box.className = 'same';
+    box.replaceChildren(el(`<table><tr><th>Same cards</th><th>Role</th><th>Peasant points</th><th>Levels</th></tr>${row('You', d.you)}${row('Self-taught bot in your seat', d.bot)}</table>`),
+      el(`<div class="dim" title="A win that gains no level counts as half a level">${gap ? `You did ${Math.abs(gap)} level${Math.abs(gap) === 1 ? '' : 's'} ${gap > 0 ? 'better' : 'worse'} than the bot.` : 'You did as well as the bot.'} ${all.n > 1 ? `Over ${all.n} rounds: <b class="num">${signed(mean)}</b>${ci ? ` ± ${ci.toFixed(2)}` : ''} levels a round.` : ''}</div>`));
   }
 
   async function review() {
@@ -387,5 +415,5 @@ export function play(root) {
   addEventListener('keydown', onKey);
   addEventListener('resize', onSize);
   if (st) { known = st.mine.slice(); redraw(); st.phase === 'done' ? result() : ask(); } else { felt.append(el('<div class="mid"></div>')); setup(); }
-  return () => { alive = false; removeEventListener('keydown', onKey); removeEventListener('resize', onSize); };
+  return () => { alive = false; hideTip(); removeEventListener('keydown', onKey); removeEventListener('resize', onSize); };
 }
