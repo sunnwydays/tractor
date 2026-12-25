@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"ffl/internal/bot"
@@ -278,16 +279,28 @@ func puzzles(args []string) error {
 	budget := fs.Duration("time", 5*time.Minute, "stop looking after this long")
 	out := fs.String("out", "web/data/puzzles.json", "file to write")
 	from := fs.Uint64("seed", 600_000_000, "first round to look through")
+	kinds := fs.String("kinds", strings.Join(lab.Kinds, ","), "what to look for")
+	add := fs.Bool("add", false, "keep the puzzles that are in the file already, with their numbers")
 	fs.Parse(args)
+	var ps []lab.Puzzle
+	if *add {
+		b, err := os.ReadFile(*out)
+		if err == nil {
+			err = json.Unmarshal(b, &ps)
+		}
+		if err != nil {
+			return err
+		}
+	}
 	ctx, stop := context.WithTimeout(context.Background(), *budget)
 	defer stop()
 	last := time.Now()
-	ps := lab.Puzzles(ctx, *from, *n, func(plays, friends int) {
+	ps = append(ps, lab.Puzzles(ctx, *from, *n, strings.Split(*kinds, ","), func(found map[string]int) {
 		if time.Since(last) > 5*time.Second {
 			last = time.Now()
-			fmt.Printf("%d plays, %d friends\n", plays, friends)
+			fmt.Println(found)
 		}
-	})
+	})...)
 	b, err := json.Marshal(ps)
 	if err != nil {
 		return err

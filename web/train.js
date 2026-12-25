@@ -1,13 +1,14 @@
-import { api, card, cardHTML, cardRow, counter, drawFelt, el, pct, reasons, seatName, signed, sorted, toast, trumpLine } from './table.js';
+import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, pct, reasons, seatName, signed, sorted, toast, trumpLine } from './table.js';
 import { hideTip, hover, spark } from './charts.js';
 
 const save = v => localStorage.setItem('ff.train', JSON.stringify(v));
 const load = () => { try { return { ...blank, ...JSON.parse(localStorage.getItem('ff.train')) }; } catch { return { ...blank }; } };
 const blank = { rating: 1200, past: [], done: [], n: 0, right: 0, streak: 0, kind: 'all' };
-const ASK = { play: 'What do you play?', friend: 'Who is hiding?' };
+const ASK = { play: 'What do you play?', friend: 'Who is hiding?', side: 'Show your card?' };
 
-// Train shows positions from simulated rounds: find the best play, or the hidden
-// friend. Puzzles and player have ratings, as in chess.
+// Train shows positions from simulated rounds: find the best play or the hidden
+// friend, or choose a side while a card of yours is called. Puzzles and player
+// have ratings, as in chess.
 export function train(root) {
   let alive = true, list = [], p = null, answer = null, picked = new Set(), busy = false, me = load();
   const page = el('<div class="play train"><section class="stage"><div class="felt"></div><div class="hand"></div><div class="bar"></div></section><aside class="side"></aside></div>');
@@ -60,6 +61,14 @@ export function train(root) {
     if (!alive) return;
     answer = { o, good: o.behind < 0.05 };
     answer.gain = settle(answer.good ? 1 : o.behind < 0.1 ? 0.5 : 0);
+    draw();
+  }
+
+  function choose(show) {
+    if (answer) return;
+    const o = p.options.find(x => x.shows === show);
+    answer = { o, good: !o.behind };
+    answer.gain = settle(answer.good ? 1 : 0);
     draw();
   }
 
@@ -116,21 +125,37 @@ export function train(root) {
     bar.replaceChildren(el(`<span class="say me">${role(p.state)}</span>`));
     const add = (text, go, off) => { const b = el(`<button class="main">${text}</button>`); b.disabled = !!off; b.onclick = go; bar.append(b); };
     if (answer) add('Next puzzle', next);
+    else if (p.kind === 'side') { add('Show it', () => choose(true)); add('Keep it', () => choose(false)); }
     else if (p.kind === 'play') { bar.append(el(`<span class="say">${p.state.trick.length ? 'Your turn to follow' : 'Your lead'}</span>`)); add('Play', play, !picked.size); }
     else bar.append(el(`<span class="say">Click the player you suspect${p.friends.length > 1 ? `. ${p.friends.length} friends are still hidden, one is enough` : ''}</span>`));
   }
 
   function drawSide() {
     const box = el(`<section><h3>${ASK[p.kind]}<span class="dim num">rated ${p.rating}</span></h3></section>`);
-    if (!answer) box.append(el(`<div class="dim">${p.kind === 'play' ? 'The natural move is wrong here. Look at who is winning, what is left, and who your friends might be.' : `Somebody is on ${p.state.landlord ? name(p.state.landlord) + "'s" : 'your'} team and hasn't said so. How they played gives them away.`}</div>`));
-    else box.append(...(p.kind === 'play' ? judged() : unmasked()));
+    const boss = p.state.landlord ? name(p.state.landlord) + "'s" : 'your', mine = [...new Set(p.state.calls.filter((c, i) => p.state.slots[i] < 0 && p.state.hand.includes(c.card)).map(c => cardHTML(c.card)))];
+    if (!answer) box.append(el(`<div class="dim">${{ play: 'The natural move is wrong here. Look at who is winning, what is left, and who your friends might be.',
+      side: `Your ${mine.join(' and ')} ${mine.length > 1 ? 'are' : 'is'} called. Show ${mine.length > 1 ? 'one' : 'it'} and you join ${boss} team; until then you can still end up on either side. Who is winning?`,
+      friend: `Somebody is on ${boss} team and hasn't said so. How they played gives them away.` }[p.kind]}</div>`));
+    else box.append(...{ play: judged, side: sided, friend: unmasked }[p.kind]());
     side.replaceChildren(box, history(), counter(p.state), standing());
   }
 
+  const grade = ({ o, good, gain }) => el(`<div class="grade ${good ? 'good' : 'bad'}">${good ? 'Right' : `Costs ${o.behind.toFixed(2)} levels`} <span class="num">${signed(gain, 0)}</span></div>`);
+
+  function sided() {
+    const [best, other] = p.options, rule = leadOf(p.state) >= 50 === best.shows, box = balance(p.state);
+    box.append(el(`<div class="dim">${rule ? 'It works here.' : 'This is one of the exceptions.'}</div>`));
+    return [grade(answer), el(`<div style="margin-bottom:12px">${best.shows ? 'Showing' : 'Keeping'} it wins <b>${pct(best.win)}</b> of the time, ${other.shows ? 'showing' : 'keeping'} it ${pct(other.win)}. Both were played out on 1,200 possible deals.</div>`), box, options()];
+  }
+
   function judged() {
-    const { o, good, gain } = answer, best = p.options[0];
-    const out = [el(`<div class="grade ${good ? 'good' : 'bad'}">${good ? 'Right' : `Costs ${o.behind.toFixed(2)} levels`} <span class="num">${signed(gain, 0)}</span></div>`),
-      el(`<div class="dim">${good ? `It wins ${pct(o.win)} of the time.` : `It wins ${pct(o.win)} of the time, the best play ${pct(best.win)}.`} Every option was played out on 1,200 possible deals.</div>`)];
+    const { o, good } = answer, best = p.options[0];
+    return [grade(answer), el(`<div class="dim">${good ? `It wins ${pct(o.win)} of the time.` : `It wins ${pct(o.win)} of the time, the best play ${pct(best.win)}.`} Every option was played out on 1,200 possible deals.</div>`), options()];
+  }
+
+  // options lists the plays with what they are worth.
+  function options() {
+    const { o } = answer, best = p.options[0];
     const rows = p.options.slice(0, 6);
     if (!rows.includes(o)) rows.push(o);
     const box = el('<div></div>');
@@ -139,8 +164,7 @@ export function train(root) {
       r.querySelector('.c').append(cardRow(x.action.cards, p.state, 'mini'));
       box.append(r);
     });
-    out.push(box);
-    return out;
+    return box;
   }
 
   function unmasked() {
@@ -164,7 +188,7 @@ export function train(root) {
 
   function standing() {
     const n = me.n;
-    const box = el(`<section><h3>You <select aria-label="Kind of puzzle"><option value="all">all puzzles</option><option value="play">best plays</option><option value="friend">hidden friends</option></select></h3>
+    const box = el(`<section><h3>You <select aria-label="Kind of puzzle"><option value="all">all puzzles</option><option value="play">best plays</option><option value="friend">hidden friends</option><option value="side">show it or keep it</option></select></h3>
       <div class="chance"><b class="num">${me.rating}</b><span class="dim">${n ? `rating. ${me.right} of ${n} right${me.streak > 1 ? `, ${me.streak} in a row` : ''}` : 'rating to start with'}</span></div></section>`);
     if (n > 1) box.append(spark([1200, ...me.past], 'Your rating so far'));
     const s = box.querySelector('select');

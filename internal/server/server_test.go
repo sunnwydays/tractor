@@ -139,6 +139,10 @@ func TestPuzzles(t *testing.T) {
 					t.Error("an illegal play was rated")
 				}
 			}
+		case "side":
+			if len(p.Options) != 2 || p.Options[0].Shows == p.Options[1].Shows || p.Options[0].Behind != 0 || p.Options[1].Behind < 0.1 {
+				t.Errorf("puzzle %d has no two sides: %+v", x.ID, p.Options)
+			}
 		case "friend":
 			for _, f := range p.Friends {
 				if f == 0 || f == p.State.Landlord || slices.Contains(p.State.Friends, f) || slices.Contains(p.State.Slots, f) {

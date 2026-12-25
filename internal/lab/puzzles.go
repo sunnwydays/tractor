@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -14,16 +15,20 @@ import (
 )
 
 // Puzzle is a position from a simulated round for seat 0 to solve: find the best
-// play, or tell who a hidden friend is.
+// play, tell who a hidden friend is, or show a called card or keep it.
 type Puzzle struct {
-	Kind    string         `json:"kind"` // "play" or "friend"
+	Kind    string         `json:"kind"` // one of Kinds
 	Players int            `json:"players"`
 	Seed    uint64         `json:"seed"`
 	Acts    string         `json:"acts"` // every action so far, see write
 	Rating  int            `json:"rating"`
 	Options []PuzzleOption `json:"options,omitempty"` // best first
 	Friends []int          `json:"friends,omitempty"` // still hidden
+	shows   bool           // the answer to a "side" puzzle
 }
+
+// Kinds of puzzles.
+var Kinds = []string{"play", "friend", "side"}
 
 // PuzzleOption is a play with what the simulations say about it.
 type PuzzleOption struct {
@@ -141,42 +146,61 @@ func (o *PuzzleOption) Action() (game.Action, error) {
 	return a[0], nil
 }
 
-// Puzzles looks through rounds for good puzzles, plays and friends, until ctx is
-// over or it has n of each.
-func Puzzles(ctx context.Context, from uint64, n int, note func(plays, friends int)) []Puzzle {
+// Puzzles looks through rounds for good puzzles of the given kinds, until ctx is
+// over or it has n of each. Half of the called cards are to be shown and half to
+// be kept, so that guessing doesn't help. note is told how many there are so far.
+func Puzzles(ctx context.Context, from uint64, n int, kinds []string, note func(found map[string]int)) []Puzzle {
 	var mu sync.Mutex
-	var plays, friends []Puzzle
+	var out []Puzzle
+	found, sides := map[string]int{}, map[bool]int{}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	wanted := func() (w []string) {
+		for _, k := range kinds {
+			if found[k] < n {
+				w = append(w, k)
+			}
+		}
+		return w
+	}
 	Parallel(ctx, 1<<30, 1, func(lo, hi int) {
 		for i := lo; i < hi && ctx.Err() == nil; i++ {
-			seed := from + uint64(i)
-			got := puzzlesIn(ctx, game.MustConfig([]int{7, 7, 7, 8, 9}[i%5]), seed)
+			mu.Lock()
+			w := wanted()
+			mu.Unlock()
+			got := puzzlesIn(ctx, game.MustConfig([]int{7, 7, 7, 8, 9}[i%5]), from+uint64(i), w)
 			mu.Lock()
 			for _, p := range got {
-				if p.Kind == "play" && len(plays) < n {
-					plays = append(plays, p)
-				} else if p.Kind == "friend" && len(friends) < n {
-					friends = append(friends, p)
+				if found[p.Kind] == n {
+					continue
 				}
+				if p.Kind == "side" {
+					if sides[p.shows] == (n+1)/2 {
+						continue
+					}
+					sides[p.shows]++
+				}
+				found[p.Kind]++
+				out = append(out, p)
 			}
 			if note != nil {
-				note(len(plays), len(friends))
+				note(found)
 			}
-			if len(plays) >= n && len(friends) >= n {
+			if len(wanted()) == 0 {
 				stop()
 			}
 			mu.Unlock()
 		}
 	})
-	out := append(plays, friends...)
-	slices.SortStableFunc(out, func(a, b Puzzle) int { return a.Rating - b.Rating })
+	slices.SortFunc(out, func(a, b Puzzle) int {
+		return cmp.Or(slices.Index(Kinds, a.Kind)-slices.Index(Kinds, b.Kind), a.Rating-b.Rating, cmp.Compare(a.Seed, b.Seed))
+	})
 	return out
 }
 
 // puzzlesIn plays one round between characters and returns at most one puzzle of
 // each kind from it.
-func puzzlesIn(ctx context.Context, cfg *game.Config, seed uint64) (out []Puzzle) {
+func puzzlesIn(ctx context.Context, cfg *game.Config, seed uint64, kinds []string) (out []Puzzle) {
 	r := rand.New(rand.NewPCG(seed, 61))
 	rules := bot.NewRules(bot.Default())
 	table := []bot.Bot{rules, rules}
@@ -191,18 +215,18 @@ func puzzlesIn(ctx context.Context, cfg *game.Config, seed uint64) (out []Puzzle
 	st := Deal(cfg, seed)
 	acts := ""
 	var hidden []Puzzle // friend puzzles, to be settled when the round is over
-	play := false
+	play, friend, side := slices.Contains(kinds, "play"), slices.Contains(kinds, "friend"), slices.Contains(kinds, "side")
 	for st.Phase != game.Done && ctx.Err() == nil {
 		v := st.View(st.ToAct)
 		if st.Phase == game.PlayPhase && st.ToAct == 0 {
 			p := Puzzle{Players: cfg.Players, Seed: seed, Acts: acts}
-			if !play && st.TrickNo > 0 && r.IntN(3) == 0 {
-				play = p.isPlay(v)
-				if play {
-					out = append(out, p)
-				}
+			if play && st.TrickNo > 0 && r.IntN(3) == 0 && p.isPlay(v) {
+				out, play = append(out, p), false
 			}
-			if !st.Solo && st.TrickNo >= 3 && RoleOf(v) == Peasant {
+			if side && st.TrickNo > 1 && r.IntN(2) == 0 && p.isSide(v) {
+				out, side = append(out, p), false
+			}
+			if friend && !st.Solo && st.TrickNo >= 3 && RoleOf(v) == Peasant {
 				p.Kind = "friend"
 				hidden = append(hidden, p)
 			}
@@ -221,6 +245,51 @@ func puzzlesIn(ctx context.Context, cfg *game.Config, seed uint64) (out []Puzzle
 		}
 	}
 	return out
+}
+
+// isSide decides whether it clearly matters if the called card is shown now. The
+// options are the best play that shows it and the best that doesn't.
+func (p *Puzzle) isSide(v game.View) bool {
+	b := bot.NewSearch(bot.Default(), 60, p.Seed)
+	if _, _, ok := b.Rules.Dilemma(v); !ok {
+		return false
+	}
+	// two returns the best option on either side, the better one first.
+	two := func(opts []bot.Option) (best []bot.Eval) {
+		var had [2]bool
+		for _, e := range b.Eval(v, opts, false) {
+			k := 0
+			if bot.Shows(v, &e.Action.Play) {
+				k = 1
+			}
+			if !had[k] {
+				had[k] = true
+				best = append(best, e)
+			}
+		}
+		return best
+	}
+	rough := two(b.Rules.Candidates(v))
+	if len(rough) < 2 || rough[1].Behind < 0.12 {
+		return false
+	}
+	b.Worlds = 1200
+	best := two([]bot.Option{{Action: rough[0].Action}, {Action: rough[1].Action}})
+	gap := best[1].Behind
+	if gap < 0.12 || best[1].Win > best[0].Win-0.02 || best[0].Win < 0.12 || best[0].Win > 0.9 {
+		return false // close, hard to explain, or nearly over
+	}
+	for _, e := range best {
+		p.Options = append(p.Options, PuzzleOption{strings.TrimSpace(write(&e.Action)), e.Win, e.Points, e.Behind})
+	}
+	// Easy when a clear lead says what to do, hard when it says the opposite.
+	lead := bot.Lead(v)
+	p.Kind, p.shows = "side", bot.Shows(v, &best[0].Action.Play)
+	p.Rating = 950 + int(250*math.Exp(-math.Abs(float64(lead-50))/40)) + int(300*math.Exp(-gap/0.25))
+	if (lead >= 50) != p.shows {
+		p.Rating += 450
+	}
+	return true
 }
 
 // isPlay decides whether a position makes a puzzle: few good plays, clearly

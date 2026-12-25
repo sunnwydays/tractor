@@ -122,7 +122,7 @@ func puzzle(load func() ([]lab.Puzzle, error)) http.HandlerFunc {
 				fail(w, http.StatusInternalServerError, err)
 				return
 			}
-			out.Options = append(out.Options, option{Action: toJSON(&a), Note: note(v, &a), Win: o.Win, Points: o.Points, Behind: o.Behind})
+			out.Options = append(out.Options, option{Action: toJSON(&a), Note: note(v, &a), Win: o.Win, Points: o.Points, Behind: o.Behind, Shows: shows(v, &a)})
 		}
 		send(w, out)
 	}
