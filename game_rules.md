@@ -68,13 +68,12 @@ Identical cards played in the same trick: first one played wins.
     E.g. "two A♠ dead" (3 decks) → landlord has one A♠; the two other A♠ holders are the friends.
   - **Alive:** the landlord may not hold any, so holding the card only *might* make you a friend — the first N copies played by others count.
     E.g. "two A♠ alive" → up to 3 people could have one; whoever plays the first two are friends.
-  - **[?]** On an alive call, if the landlord happens to play a copy, does it waste a slot (see below) or just not count?
+  - On an alive call, if the landlord plays a copy it just doesn't count: the next person to play that card becomes the friend (`alive_landlord_copy: ignore`).
 - The person who plays the called card joins the landlord team once that trick finishes, and brings any points they've won.
-- If the landlord plays their own called card, that friend slot is wasted (landlord team is smaller).
 - If the same person fulfils two friend calls, the team is just smaller.
 - **Going solo — calling the kitty:** the landlord can call the kitty instead of friends and play alone against everyone (`allow_solo`).
   - Winning solo **on purpose** (called the kitty) **doubles** your level gain from the score table. If you lose solo, the peasants gain levels normally (not doubled).
-  - Ending up alone by accident (e.g. on alive calls the landlord plays their own copies first) is rare; it scores normally.
+  - Ending up alone by accident (e.g. nobody plays a called card because it was buried) is rare; it scores normally.
 
 ## Play
 

@@ -349,7 +349,8 @@ def test_without_the_call_the_same_points_go_to_the_peasants():
 
 def test_wasted_slot_when_the_landlord_plays_a_called_alive_copy():
     hands = ["A♠ 3♦", "A♠ 4♦", "3♠ 6♦", "4♠ 8♦", "5♠ 9♦", "6♠ J♦", "8♠ Q♦"]
-    st = play(at_play(hands, calls=CALLS_A), "A♠")
+    cfg = GameConfig.for_players(7, alive_landlord_copy="waste")
+    st = play(at_play(hands, cfg=cfg, calls=CALLS_A), "A♠")
     assert st.slots == (0, None) and st.copies_seen == ((c1("A♠"), 1),)
     st = play(st, "A♠")  # the 2nd copy: seat 1 fills the second slot
     assert st.slots == (0, 1)

@@ -87,10 +87,10 @@ class GameConfig:
     # Friends
     allow_solo: bool = True
     solo_win_multiplier: int = 2
-    # [?] On an alive call, the landlord playing a copy of the called card:
-    # "waste" = it counts as a played copy (and wastes the slot if that
-    # ordinal was called); "ignore" = it doesn't count at all.
-    alive_landlord_copy: str = "waste"
+    # On an alive call, the landlord playing a copy of the called card:
+    # "ignore" (house rule) = it doesn't count at all; "waste" = it counts as
+    # a played copy (and wastes the slot if that ordinal was called).
+    alive_landlord_copy: str = "ignore"
 
     # Play
     # False = you may keep a triple intact instead of following a pair lead.
