@@ -30,6 +30,21 @@ Both reports overwrite the committed file unless you pass `--out`.
 
 **Round stats** play whole rounds with bots and report tricks per round, peasant points, kitty multipliers, level changes, the landlord team's win rate, when friends are revealed, dead vs alive calls, and how often 无主 is declared. Flags: `--rounds` (default 10000), `--seed`, `--players 7 8 9`, `--bots random greedy`, `--workers`, `--out`. The full default run takes about 3.5 minutes on all cores; `--rounds 1000` is a quick look.
 
+## Go engine
+
+A faster port of the engine, for the app and the strategy lab ([plan](plans/m3-go-app-and-lab.md)). Needs Go 1.23+.
+
+```
+go test ./...
+```
+
+The tests replay rounds exported from the Python engine and compare every legality verdict, trick and score. For a bigger check, export more rounds and point the test at them with an absolute path:
+
+```
+python tools/export_traces.py --rounds 1500 --start 1000 --out traces.jsonl.gz
+FFL_TRACES=/absolute/path/traces.jsonl.gz go test ./internal/game -run TestParity -v
+```
+
 ## Play a round in Python
 
 ```python
@@ -60,6 +75,8 @@ The report commands always use the defaults. To compare variants, call `stats.ro
 
 | Folder | Contents |
 |---|---|
+| `internal/game/` | The Go engine |
+| `tools/` | Trace exporter for the Go tests |
 | `engine/` | Cards, config, dealing, hand analysis, play rules, scoring, round state, player view, runner |
 | `bots/` | `RandomBot` and `GreedyBot`. A bot is anything with `choose(view, legal_actions) -> action` |
 | `stats/` | Deal stats (exact + Monte Carlo) and round stats |
