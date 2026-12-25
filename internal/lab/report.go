@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math/rand/v2"
+	"strings"
 	"sync"
 
 	"ffl/internal/bot"
@@ -11,7 +12,8 @@ import (
 )
 
 // Principle is a strategy idea as a paired experiment. Without is play that
-// ignores the idea, With follows it; both are changes to the tuned weights.
+// ignores the idea, With follows it; both are changes to the tuned weights, or
+// the name of a strategy.
 type Principle struct {
 	ID      string `json:"id"`
 	Group   string `json:"group"`
@@ -39,7 +41,13 @@ type Finding struct {
 const Untuned = "DeclareAt=10.5,CallRank=3,CallDead=1,CallSame=0,CallLen=0.3,CallHeld=0.5,KeepTop=9,KeepPair=1.5,WillBeat=0.8,Throw=0.9,Reveal=6,RevealRace=3,DrawP=-2,DrawLL=1,MateHelp=0.6"
 
 func (p Principle) Measure(cfg *game.Config, from uint64, n int) (Finding, error) {
-	f, err := Compare(cfg, p.Title, p.Scope, "rules", "rules:"+p.Without, "rules:"+p.With, from, n)
+	spec := func(s string) string {
+		if s != "" && !strings.Contains(s, "=") {
+			return s
+		}
+		return "rules:" + s
+	}
+	f, err := Compare(cfg, p.Title, p.Scope, "rules", spec(p.Without), spec(p.With), from, n)
 	f.Principle = p
 	return f, err
 }
@@ -180,6 +188,7 @@ type Report struct {
 	Balance  []Balance       `json:"balance"`
 	Tells    *TellStudy      `json:"tells"`
 	Showing  []Showing       `json:"showing"`
+	Joining  []Joining       `json:"joining"`
 	Calling  []Finding       `json:"calling"`  // the network's friend calls, by what the holders believe
 	Knowing  []Finding       `json:"knowing"`  // what information is worth
 	Thinking []Depth         `json:"thinking"` // what playing moves out adds, by the deals tried

@@ -28,6 +28,10 @@ function learning(curve) {
 export function playbook(root, query) {
   const page = el(`<div class="doc"><h1>Playbook</h1><p>What replaying the same deals many thousands of times says about playing well. Everything is measured among bots, so take it as good odds and not as a law about your friends.</p><div class="facts"></div><div class="body"></div></div>`);
   root.append(page);
+  page.onclick = e => { // a link to evidence on this page only scrolls
+    const to = e.target.closest('a[href^="#playbook?"]')?.hash.split('?')[1];
+    if (to && evidence(new URLSearchParams(to).get('see'))) e.preventDefault();
+  };
   Promise.all([report(), api('characters')]).then(([r, people]) => {
     const body = page.querySelector('.body');
     page.querySelector('.facts').append(pocket(r), ...found(r, people));
@@ -51,9 +55,11 @@ export function playbook(root, query) {
 // What a side of an experiment can play, apart from the characters.
 const OTHERS = [{ spec: 'think40', name: 'The coach', style: 'who thinks it through', about: 'The network, but it tries its best ideas on 40 possible deals before every move.' },
   { spec: 'search40', name: 'A calculator', style: 'who simulates every move', about: 'The tuned rules, but every idea is tried on 40 possible deals first.' },
+  { spec: 'join40', name: 'A careful friend', style: 'who plays it out before joining', about: 'The tuned rules, but a called card is kept until the landlord’s side wins at least half of 40 possible deals.' },
   { spec: 'told', name: 'A spy', style: 'who is told the friends', about: 'Plays the tuned rules, but knows from the start who is on which side.' },
   { spec: 'allseeing', name: 'A cheat', style: 'who sees every hand', about: 'Plays the tuned rules, but looks at everybody’s cards.' }];
-const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search|think)/.test(spec) ? spec : 'rules:' + spec);
+const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search|think|join|count)/.test(spec) ? spec : 'rules:' + spec);
+const ONLY = { landlord: 'only as landlord', friend: 'only while a card of theirs is called', peasant: 'only as a peasant' }; // the rest by the tuned rules
 
 export function lab(root, query) {
   const page = el(`<div class="doc"><h1>Lab</h1><p>Change how someone plays, replay the same deals, and see what it is worth in levels per round.</p>
@@ -72,7 +78,8 @@ export function lab(root, query) {
   Promise.all([api('weights'), api('characters')]).then(([weights, people]) => {
     const styles = [...people.map(c => ({ spec: c.spec, name: c.name, style: c.style, about: c.about })), ...OTHERS];
     const pick = (sel, spec) => { // adds what isn't on the list
-      if (![...sel.options].some(o => o.value === spec)) sel.add(new Option(spec, spec));
+      const [way, role] = spec.split('@'), who = styles.find(x => x.spec === way);
+      if (![...sel.options].some(o => o.value === spec)) sel.add(new Option(who && role ? `${who.name} ${who.style}, ${ONLY[role]}` : spec, spec));
       sel.value = spec;
     };
     const options = list => list.map(x => `<option value="${x.spec}">${x.name} ${x.style}</option>`).join('');
@@ -89,7 +96,7 @@ export function lab(root, query) {
         const own = style.value.startsWith('rules');
         more.hidden = !own;
         none.hidden = !!rows.children.length;
-        none.textContent = own ? 'The tuned strategy, unchanged' : styles.find(x => x.spec === style.value)?.about ?? '';
+        none.textContent = own ? 'The tuned strategy, unchanged' : (styles.find(x => x.spec === style.value.split('@')[0])?.about ?? '') + (style.value.includes('@') ? ' Otherwise the tuned rules.' : '');
       };
       const add = (name, value) => {
         const row = el(`<div class="chg"><select aria-label="Weight">${weights.map(x => `<option>${x.name}</option>`).join('')}</select><input aria-label="Value" size="6"><button type="button" aria-label="Remove">×</button><div class="dim"></div></div>`);

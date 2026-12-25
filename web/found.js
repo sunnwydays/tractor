@@ -38,17 +38,34 @@ export function found(r, people) {
   }
 
   if (r.showing) {
-    const [hide, wait, rush] = r.showing, lo = Math.min(...r.showing.flatMap(s => [s.own.mean - s.own.ci, s.team.mean - s.team.ci])) - 0.03, hi = Math.max(...r.showing.flatMap(s => [s.own.mean + s.own.ci, s.team.mean + s.team.ci])) + 0.03;
+    const rows = r.showing.slice(0, 4), [hide, wait, rush, join] = rows, ends = rows.flatMap(s => [s.own, s.team]);
+    const lo = Math.min(...ends.map(x => x.mean - x.ci)) - 0.03, hi = Math.max(...ends.map(x => x.mean + x.ci)) + 0.03;
     const t = el('<table class="show"><thead><tr><th>Your called card</th><th class="r">You become the friend</th><th>Levels a round</th></tr></thead><tbody></tbody></table>');
-    r.showing.forEach(s => {
+    rows.forEach(s => {
       const row = el(`<tr><td><b>${s.name}</b></td><td class="r">${pct(s.friend)}</td><td></td></tr>`);
       row.lastChild.append(dots([{ ...s.own, color: INK.text, name: 'You' }, { ...s.team, color: INK.gold, name: "The landlord's team" }], [lo, hi]));
       t.lastChild.append(row);
     });
     fact('The friend’s dilemma', [
       `Playing your called card at the first chance makes you the friend ${pct(rush.friend)} of the time instead of ${pct(wait.friend)}. That is worth <b>${plus(rush.own.mean)}</b> levels a round to you, and costs the landlord's team <b>${size(rush.team.mean)}</b>.`,
-      `Hiding is the worst choice for yourself: <b>${plus(hide.own.mean)}</b>.`,
+      `Hiding it is the worst choice for yourself: <b>${plus(hide.own.mean)}</b>.${join?.own.mean - join?.own.ci > rush.own.mean ? ` The best is to look at the score first: <b>${plus(join.own.mean)}</b>, and the landlord's team loses only ${size(join.team.mean)}.` : ''}`,
     ], t, cap('<i class="key you"></i> you <i class="key gold"></i> the landlord’s team, both against waiting for a good moment'));
+  }
+
+  if (r.joining && r.showing?.length > 5) {
+    const [rules, net] = r.joining, [, wait, , count, trial, best] = r.showing, all = net.show, step = all[1].lead - all[0].lead, at = lead => (lead - all[0].lead) / step;
+    const behind = all[at(-60)], ahead = all[at(120)], flat = rules.show.map(x => x.mean), everyone = r.versus?.find(f => f.scope === 'friend' && f.with === 'count50');
+    const line = (j, name, color) => ({ name, end: name, color, points: j.show.map((x, i) => ({ at: i, v: x.mean, ci: x.ci })) });
+    const score = lead => (lead ? `leads by ${lead}` : 'is level').replace('leads by -', 'trails by ');
+    fact('Join whoever is winning', [
+      `Nobody told the network to look at the score. But while its called card is open, it shows it only <b>${pct(behind.mean)}</b> of the time when the landlord’s side trails by ${-behind.lead}, and <b>${pct(ahead.mean)}</b> when that side leads by ${ahead.lead}. The tuned rules don’t care. So the network wins ${pct(best.asFriend)} of these rounds as a friend and ${pct(best.asPeasant)} as a peasant, the rules ${pct(wait.asFriend)} and ${pct(wait.asPeasant)}.`,
+      `You can do it by counting: keep your card until the landlord’s side has <b>50 points more</b> than everybody else, leaving out your own, and then show it. That is worth <b>${plus(count.own.mean)}</b> levels in every round in which your card is called. Playing the round out 40 times before each decision gets ${plus(trial.own.mean)}, and playing like the network all the way ${plus(best.own.mean)}.`,
+      ...(everyone ? [`If every friend does this, landlords win ${pct(everyone.winTo)} of the rounds instead of ${pct(everyone.winFrom)}.`] : []),
+    ], lines([line(net, 'Network', INK.gold), line(rules, 'Tuned rules', INK.grey)], {
+      label: 'How often a player shows a called card, by the lead of the landlord’s side', width: 640, height: 270, right: 96, count: all.length, now: at(50),
+      ticks: all.map((x, i) => ({ at: i, text: i === 0 ? `≤ −${-x.lead}` : i === all.length - 1 ? `${x.lead}+` : x.lead < 0 ? `−${-x.lead}` : x.lead })).filter((_, i) => i % 2 === 0),
+      tip: i => `The landlord’s side <b>${score(all[i].lead)}</b> and wins ${pct(all[i].chance)} of the time from here<br>The network shows its card ${pct(all[i].mean)} of the time, the tuned rules ${pct(rules.show[i].mean)}`,
+    }), cap('How often a player shows a called card, by how many points the landlord’s side leads. The dashed line is a lead of 50.'));
   }
 
   if (r.tells) {
@@ -123,8 +140,9 @@ export function found(r, people) {
     const show = (h, k) => (h.unit === '%' ? Math.round(h.mean[k]) + '%' : h.mean[k].toFixed(1));
     r.habits.rows.map(h => ({ h, d: Math.abs(h.mean[1] - h.mean[0]), ci: Math.hypot(...h.ci) })).filter(x => x.d > 2 * x.ci && x.d > (x.h.unit === '%' ? 3 : 0.08 * Math.max(...x.h.mean))).sort((a, b) => b.d / Math.max(...b.h.mean) - a.d / Math.max(...a.h.mean))
       .forEach(({ h }) => t.lastChild.append(el(`<tr><td>${h.name}</td><td class="r dim">${show(h, 0)}</td><td class="r"><b>${show(h, 1)}</b></td></tr>`)));
-    const as = scope => r.versus?.find(f => f.scope === scope && f.with === 'learned'), lord = as('landlord'), friend = as('friend');
-    const roles = [lord && lord.diff > lord.ci ? `As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.` : '', friend && friend.diff < -friend.ci ? `As a friend it is selfish: it shows itself early, which is good for its own levels and costs the landlord’s team <b>${size(friend.diff)}</b> a round.` : ''].filter(Boolean);
+    const as = scope => r.versus?.find(f => f.scope === scope && f.with === 'learned'), lord = as('landlord'), friend = as('friend'), held = r.versus?.find(f => f.with === 'learned@friend');
+    const roles = [held && instinct && held.diff > 0.5 * instinct.diff ? `Most of what it gains, <b>${size(held.diff)}</b> of ${size(instinct.diff)} levels a round, comes from the rounds in which its card is called. It <a href="#playbook?see=${encodeURIComponent('Join whoever is winning')}">joins whoever is winning</a>${friend?.diff < -friend?.ci ? `, which costs the landlord’s team ${size(friend.diff)}` : ''}.` : '',
+      lord && lord.diff > lord.ci ? `As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.` : ''].filter(Boolean);
     const habit = name => r.habits.rows.find(h => h.name === name)?.mean, buried = habit('Points buried'), last = habit('Its side wins the last trick'), alone = r.versus?.find(f => f.with === 'learned:bury');
     if (buried && last && alone && buried[1] > buried[0] + 2 && last[1] > last[0] + 5 && alone.diff < alone.ci) {
       fact('Only bury points you can defend', [

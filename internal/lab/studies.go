@@ -43,35 +43,39 @@ func until(st *game.State, b bot.Bot, phase game.Phase) bool {
 	return st.Phase == phase
 }
 
-// Showing is how a player with a called card fares, by how eager they are to
-// play it.
+// Showing is how a player with a called card fares, by when they play it.
 type Showing struct {
-	Name   string  `json:"name"`
-	Spec   string  `json:"spec"`
-	Friend float64 `json:"friend"` // how often the call ends up theirs
-	Own    Effect  `json:"own"`    // levels a round for them, against the tuned way
-	Team   Effect  `json:"team"`   // the same for the landlord's team
+	Name      string  `json:"name"`
+	Spec      string  `json:"spec"`
+	Friend    float64 `json:"friend"`    // how often the call ends up theirs
+	AsFriend  float64 `json:"asFriend"`  // how often they win the round then
+	AsPeasant float64 `json:"asPeasant"` // and when it doesn't
+	Own       Effect  `json:"own"`       // levels a round for them, against the tuned way
+	Team      Effect  `json:"team"`      // the same for the landlord's team
 }
 
 // StudyShowing gives one holder of a called card another temper, from the first
-// trick on.
+// trick on. The second is the tuned one.
 func StudyShowing(cfg *game.Config, from uint64, n int) []Showing {
-	out := []Showing{{Name: "Hide it", Spec: "rules:Reveal=-25,RevealRace=0"}, {Name: "Wait for a good moment", Spec: "rules"}, {Name: "Play it at once", Spec: "rules:Reveal=15"}}
-	bots := []bot.Bot{}
+	out := []Showing{{Name: "Hide it", Spec: "rules:Reveal=-25,RevealRace=0"}, {Name: "Wait for a good moment", Spec: "rules"}, {Name: "Play it at once", Spec: "rules:Reveal=15"},
+		{Name: "Join whoever is winning", Spec: "count50"}, {Name: "Play the round out to see who is winning", Spec: "join40"}, {Name: "Play like the network", Spec: "learned"}}
+	styles := []Strategy{}
 	for _, x := range out {
 		s, err := Parse(x.Spec)
 		if err != nil {
 			panic(err)
 		}
-		bots = append(bots, s.Make(0))
+		styles = append(styles, s)
 	}
-	rules := bots[1]
-	own, team, friend := make([]Stat, len(out)), make([]Stat, len(out)), make([]Stat, len(out))
+	rules := styles[1].Make(0)
+	type tally struct{ own, team, friend, asFriend, asPeasant Stat }
+	total := make([]tally, len(out))
 	var mu sync.Mutex
 	Parallel(context.Background(), n, 0, func(lo, hi int) {
-		o, t, f := make([]Stat, len(out)), make([]Stat, len(out)), make([]Stat, len(out))
+		part := make([]tally, len(out))
 		for i := lo; i < hi; i++ {
-			st := Deal(cfg, from+uint64(i))
+			seed := from + uint64(i)
+			st := Deal(cfg, seed)
 			if !until(st, rules, game.PlayPhase) || st.Solo {
 				continue
 			}
@@ -84,36 +88,114 @@ func StudyShowing(cfg *game.Config, from uint64, n int) []Showing {
 			if len(holders) == 0 {
 				continue
 			}
-			me := holders[rand.New(rand.NewPCG(from+uint64(i), 5)).IntN(len(holders))]
+			me := holders[rand.New(rand.NewPCG(seed, 5)).IntN(len(holders))]
 			ends := make([]*game.Result, len(out))
-			for k := range out {
-				x := *st
+			for k, s := range styles {
+				x, mine := *st, s.Make(seed)
 				Play(&x, func(v game.View) bot.Bot {
 					if v.Seat == me {
-						return bots[k]
+						return mine
 					}
 					return rules
 				})
 				ends[k] = x.Result
 			}
 			for k, r := range ends {
-				o[k].Add(r.SwingFor(int(me)) - ends[1].SwingFor(int(me)))
-				t[k].Add(r.Swing() - ends[1].Swing())
-				f[k].Add(share(r.OnTeam(int(me))))
+				t, own := &part[k], r.SwingFor(int(me))
+				t.own.Add(own - ends[1].SwingFor(int(me)))
+				t.team.Add(r.Swing() - ends[1].Swing())
+				t.friend.Add(share(r.OnTeam(int(me))))
+				if r.OnTeam(int(me)) {
+					t.asFriend.Add(share(own > 0))
+				} else {
+					t.asPeasant.Add(share(own > 0))
+				}
 			}
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		for k := range out {
-			own[k].Merge(o[k])
-			team[k].Merge(t[k])
-			friend[k].Merge(f[k])
+		for k, t := range part {
+			total[k].own.Merge(t.own)
+			total[k].team.Merge(t.team)
+			total[k].friend.Merge(t.friend)
+			total[k].asFriend.Merge(t.asFriend)
+			total[k].asPeasant.Merge(t.asPeasant)
 		}
 	})
-	for k := range out {
-		out[k].Own, out[k].Team, out[k].Friend = own[k].Effect(), team[k].Effect(), friend[k].Mean()
+	for k, t := range total {
+		x := &out[k]
+		x.Own, x.Team, x.Friend, x.AsFriend, x.AsPeasant = t.own.Effect(), t.team.Effect(), t.friend.Mean(), t.asFriend.Mean(), t.asPeasant.Mean()
 	}
 	return out
+}
+
+// Joining is how often a player shows a called card that they could also keep,
+// by how many points the landlord's side leads.
+type Joining struct {
+	Spec string   `json:"spec"`
+	Show []AtLead `json:"show"`
+}
+
+type AtLead struct {
+	Lead int `json:"lead"` // to the nearest 20; the first and the last take in everything beyond
+	Effect
+	Chance float64 `json:"chance"` // the landlord team's to win, as far as the player can tell
+	N      int     `json:"n"`
+}
+
+// StudyJoining watches one player among the tuned rules, from the second trick
+// on: before that nobody leads.
+func StudyJoining(cfg *game.Config, specs []string, from uint64, n int) ([]Joining, error) {
+	const step, first, steps, worlds = 20, -80, 13, 40
+	rules := bot.NewRules(bot.Default())
+	var out []Joining
+	for _, spec := range specs {
+		s, err := Parse(spec)
+		if err != nil {
+			return nil, err
+		}
+		var show, chance [steps]Stat
+		var mu sync.Mutex
+		Parallel(context.Background(), n, 0, func(lo, hi int) {
+			var sh, ch [steps]Stat
+			for i := lo; i < hi; i++ {
+				seed := from + uint64(i)
+				st := Deal(cfg, seed)
+				me, mine := int8(seed%uint64(cfg.Players)), s.Make(seed)
+				if !until(st, rules, game.PlayPhase) || RoleOf(st.View(me)) != Friend {
+					continue
+				}
+				for st.Phase != game.Done {
+					v := st.View(st.ToAct)
+					if v.Seat != me {
+						a := rules.Act(v)
+						st.Do(&a)
+						continue
+					}
+					a := mine.Act(v)
+					if _, _, ok := rules.Dilemma(v); ok && st.TrickNo > 0 {
+						k := max(0, min(steps-1, (bot.Lead(v)-first+step/2)/step))
+						win, _ := rules.Forecast(v, worlds, 1, rand.New(rand.NewPCG(seed, uint64(st.TrickNo))))
+						sh[k].Add(share(bot.Shows(v, &a.Play)))
+						ch[k].Add(win)
+					}
+					st.Do(&a)
+				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for k := range sh {
+				show[k].Merge(sh[k])
+				chance[k].Merge(ch[k])
+			}
+		})
+		j := Joining{Spec: spec}
+		for k, x := range show {
+			j.Show = append(j.Show, AtLead{first + k*step, x.Effect(), chance[k].Mean(), int(x.N)})
+		}
+		out = append(out, j)
+	}
+	return out, nil
 }
 
 // Solo compares going alone with calling friends, for landlords who hold so many

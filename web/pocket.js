@@ -8,7 +8,7 @@ export function leaves(r) {
     const f = r.findings?.find(x => x.title === title), weak = (r.sizes?.[title] ?? []).filter(x => x.mean <= x.ci).map(x => x.players);
     return f && f.diff > f.ci && { text, note: note ?? (weak.length ? `No help with ${weak.join(' or ')} players.` : ''), worth: f.diff, to: title };
   };
-  const [hide, , rush] = r.showing ?? [], doubt = r.tells?.holders.find(h => h.have === 1 && h.hidden === 2);
+  const [hide, , rush, join] = r.showing ?? [], doubt = r.tells?.holders.find(h => h.have === 1 && h.hidden === 2);
   const clue = name => r.tells?.tells.find(t => t.name === name) ?? { weight: 0, ci: 0 };
   const lost = r.solo?.filter(s => s.gain.mean + s.gain.ci < 0).at(-1);
   const few = r.thinking?.[0].rules, [waits] = r.atJ ?? [], equal = 1 / (r.atJ?.length || 1), exact = v => (v * 100).toFixed(1) + '%';
@@ -27,9 +27,9 @@ export function leaves(r) {
     ]],
     ['友', 'red', 'Your card is called', [
       doubt && { text: 'Count the copies first', note: `With two more hidden, the call ends up yours ${pct(doubt.fills)} of the time.`, to: 'A called card is no promise' },
-      hide && -hide.own.mean > hide.own.ci && { text: 'Never hide it', worth: -hide.own.mean, who: 'you', to: 'The friend’s dilemma' },
-      rush && -rush.team.mean > rush.team.ci && { text: 'Show it when it wins something', worth: -rush.team.mean, who: 'team', to: 'The friend’s dilemma' },
-      rush && rush.own.mean > rush.own.ci && { text: 'Or at once, if you only think of yourself', worth: rush.own.mean, who: 'you', to: 'The friend’s dilemma' },
+      join && join.own.mean > join.own.ci && { text: 'Keep it until the landlord’s side is 50 points ahead, then show it', note: 'Don’t count your own points.', worth: join.own.mean, who: 'you', to: 'Join whoever is winning' },
+      hide && -hide.own.mean > hide.own.ci && { text: 'Don’t hide it to the end', worth: -hide.own.mean, who: 'you', to: 'The friend’s dilemma' },
+      rush && -rush.team.mean > rush.team.ci && { text: 'For the team, wait until it wins something', worth: -rush.team.mean, who: 'team', to: 'The friend’s dilemma' },
     ]],
     ['闲', 'blue', 'Peasant', [
       idea('Leave trumps alone', 'As a peasant, leave trumps alone'),

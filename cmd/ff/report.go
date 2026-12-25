@@ -26,7 +26,7 @@ var reportParts = []struct {
 	run  func(*reporter) error
 }{
 	{"findings", (*reporter).findings}, {"versus", (*reporter).versus}, {"sizes", (*reporter).sizes}, {"league", (*reporter).league}, {"balance", (*reporter).balance},
-	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
+	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"joining", (*reporter).joining}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
 	{"habits", (*reporter).habits}, {"solo", (*reporter).solo}, {"fields", (*reporter).fields}, {"champs", (*reporter).champs}, {"atj", (*reporter).atJ}, {"curve", (*reporter).curve},
 }
 
@@ -136,6 +136,11 @@ func (r *reporter) versus() (err error) {
 		{"As landlord, its bury on top of its calls and card play", lab.Landlord, "rules", "learned:call+play", "learned"},
 		{"The network as the friends", lab.Friend, "rules", "rules", "learned"},
 		{"The network as the peasants", lab.Peasant, "rules", "rules", "learned"},
+		{"The network, but only as landlord", lab.Seat, "rules", "rules", "learned@landlord"},
+		{"The network, but only while its card is called", lab.Seat, "rules", "rules", "learned@friend"},
+		{"The network, but only as a peasant", lab.Seat, "rules", "rules", "learned@peasant"},
+		{"All friends join whoever is winning", lab.Friend, "rules", "rules", "count50"},
+		{"Joining whoever is winning where everybody does", lab.Seat, "count50", "rules", "count50"},
 	}, 100, r.n)
 	return err
 }
@@ -206,7 +211,21 @@ func (r *reporter) tells() error {
 func (r *reporter) showing() error {
 	r.Showing = lab.StudyShowing(r.cfg, r.seeds(400), r.n*2)
 	for _, s := range r.Showing {
-		fmt.Printf("%-24s friend %.0f%%  own %+.3f ±%.3f  team %+.3f ±%.3f\n", s.Name, 100*s.Friend, s.Own.Mean, s.Own.CI, s.Team.Mean, s.Team.CI)
+		fmt.Printf("%-40s friend %.0f%%, wins %.0f%% then and %.0f%% otherwise  own %+.3f ±%.3f  team %+.3f ±%.3f\n", s.Name, 100*s.Friend, 100*s.AsFriend, 100*s.AsPeasant, s.Own.Mean, s.Own.CI, s.Team.Mean, s.Team.CI)
+	}
+	return nil
+}
+
+func (r *reporter) joining() (err error) {
+	if r.Joining, err = lab.StudyJoining(r.cfg, []string{"rules", "learned"}, r.seeds(405), r.n); err != nil {
+		return err
+	}
+	for _, j := range r.Joining {
+		fmt.Printf("%-8s", j.Spec)
+		for _, x := range j.Show {
+			fmt.Printf(" %+d: %.0f%%", x.Lead, 100*x.Mean)
+		}
+		fmt.Println()
 	}
 	return nil
 }

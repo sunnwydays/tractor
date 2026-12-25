@@ -11,9 +11,27 @@ func TestStudies(t *testing.T) {
 	t.Run("showing", func(t *testing.T) {
 		t.Parallel()
 		s := StudyShowing(cfg, 1, 3000)
-		hide, wait, rush := s[0], s[1], s[2]
-		if wait.Own.Mean != 0 || !(hide.Friend < wait.Friend && wait.Friend < rush.Friend) || rush.Team.Mean > 0 {
+		hide, wait, rush, join := s[0], s[1], s[2], s[3]
+		if wait.Own.Mean != 0 || !(hide.Friend < wait.Friend && wait.Friend < rush.Friend) || rush.Team.Mean > 0 || join.Own.Mean < join.Own.CI {
 			t.Errorf("%+v", s)
+		}
+		if x := wait.Friend*wait.AsFriend + (1-wait.Friend)*wait.AsPeasant; x < 0.4 || x > 0.6 {
+			t.Errorf("holders win %.0f%% of their rounds", 100*x)
+		}
+	})
+	t.Run("joining", func(t *testing.T) {
+		t.Parallel()
+		s, err := StudyJoining(cfg, []string{"count50"}, 1, 1500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range s[0].Show { // 40 takes in up to 45, and 60 starts at 50
+			if x.Lead <= 40 && x.Mean != 0 || x.Lead >= 60 && x.N > 0 && x.Mean != 1 {
+				t.Errorf("%+v", x)
+			}
+		}
+		if s[0].Show[0].Chance >= s[0].Show[len(s[0].Show)-1].Chance {
+			t.Error("a lead doesn't help the landlord")
 		}
 	})
 	t.Run("solo", func(t *testing.T) {
