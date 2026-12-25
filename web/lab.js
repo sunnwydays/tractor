@@ -152,7 +152,7 @@ export function lab(root, query) {
   report().then(r => {
     const body = page.querySelector('.body');
     if (r.league) {
-      body.append(el('<h2>League</h2>'), el('<p>Strategies are dealt to random seats, so allies and opponents are mixed. The score is the average levels a round for the side each one was on.</p>'));
+      body.append(el('<h2>League</h2>'), el(`<p>Every deal is played ${r.league.length} times, with everybody one seat further on each time, so each strategy gets every hand once. The score is how many levels a round it does better than the average of them all.</p>`));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Strategy</th><th>Levels a round</th><th class="r"></th><th class="r">Side wins</th></tr></thead><tbody></tbody></table></div>');
       const scale = range(r.league.map(x => ({ mean: x.mean, ci: x.ci })));
       [...r.league].sort((a, b) => b.mean - a.mean).forEach(x => {

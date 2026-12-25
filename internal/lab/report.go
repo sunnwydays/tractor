@@ -62,13 +62,16 @@ func FindingOf(p Principle, e *Experiment) Finding {
 type Standing struct {
 	Name  string  `json:"name"`
 	Label string  `json:"label"`
-	Mean  float64 `json:"mean"` // levels per round for its side
+	Mean  float64 `json:"mean"` // levels per round, against the average
 	CI    float64 `json:"ci"`
 	Win   float64 `json:"win"`
-	N     int     `json:"n"`
+	N     int     `json:"n"` // rounds
 }
 
-// League deals the strategies to random seats, round after round.
+// League plays every deal once per strategy. The players sit down in a random order
+// and move on by one seat each time, so that everybody plays every hand once, as in
+// duplicate bridge. The score is what a strategy does better than all of them on
+// average.
 func League(cfg *game.Config, names []string, from uint64, n int) ([]Standing, error) {
 	var ss []Strategy
 	for _, name := range names {
@@ -83,41 +86,36 @@ func League(cfg *game.Config, names []string, from uint64, n int) ([]Standing, e
 	Parallel(context.Background(), n, 1, func(lo, hi int) {
 		for i := lo; i < hi; i++ {
 			seed := from + uint64(i)
-			r := rand.New(rand.NewPCG(seed, 17))
-			who := make([]int, cfg.Players)
-			bots := make([]bot.Bot, cfg.Players)
-			for p := range who {
-				who[p] = r.IntN(len(ss))
-				bots[p] = ss[who[p]].Make(seed*64 + uint64(p))
+			order := rand.New(rand.NewPCG(seed, 17)).Perm(len(ss))
+			levels, wins, all := make([]Stat, len(ss)), make([]Stat, len(ss)), 0.0
+			for shift := range ss {
+				who := func(p int) int { return order[(p+shift)%len(ss)] }
+				bots := make([]bot.Bot, cfg.Players)
+				for p := range bots {
+					bots[p] = ss[who(p)].Make(seed*64 + uint64(p))
+				}
+				st := Deal(cfg, seed)
+				Play(st, func(v game.View) bot.Bot { return bots[v.Seat] })
+				for p := range bots {
+					x := st.Result.SwingFor(p)
+					levels[who(p)].Add(x)
+					wins[who(p)].Add(share(x > 0))
+				}
 			}
-			st := Deal(cfg, seed)
-			Play(st, func(v game.View) bot.Bot { return bots[v.Seat] })
-			// One number per strategy and round, as seats on a side share a result.
+			for _, x := range levels {
+				all += x.Mean() / float64(len(ss))
+			}
 			mu.Lock()
 			for k := range ss {
-				var a, b Stat
-				for p, w := range who {
-					if w == k {
-						x := st.Result.SwingFor(p)
-						a.Add(x)
-						if x > 0 {
-							b.Add(1)
-						} else {
-							b.Add(0)
-						}
-					}
-				}
-				if a.N > 0 {
-					swing[k].Add(a.Mean())
-					win[k].Add(b.Mean())
-				}
+				swing[k].Add(levels[k].Mean() - all)
+				win[k].Add(wins[k].Mean())
 			}
 			mu.Unlock()
 		}
 	})
 	out := make([]Standing, len(ss))
 	for k := range ss {
-		out[k] = Standing{Name: names[k], Mean: swing[k].Mean(), CI: swing[k].CI(), Win: win[k].Mean(), N: int(swing[k].N)}
+		out[k] = Standing{Name: names[k], Mean: swing[k].Mean(), CI: swing[k].CI(), Win: win[k].Mean(), N: n * len(ss)}
 	}
 	return out, nil
 }

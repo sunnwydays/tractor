@@ -113,3 +113,24 @@ func TestStudies(t *testing.T) {
 		}
 	})
 }
+
+// The league gives every strategy every hand once, so it can't tell the same
+// player under three names apart, and the scores of all add up to nothing.
+func TestLeague(t *testing.T) {
+	same, err := League(game.MustConfig(7), []string{"rules", "rules", "rules"}, 1, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range same {
+		if math.Abs(x.Mean) > 1e-9 || math.Abs(x.Win-same[0].Win) > 1e-9 || x.N != 90 {
+			t.Errorf("%+v", x)
+		}
+	}
+	two, err := League(game.MustConfig(8), []string{"rules", "greedy"}, 1, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if two[0].Mean <= 0 || math.Abs(two[0].Mean+two[1].Mean) > 1e-9 {
+		t.Errorf("%+v", two)
+	}
+}

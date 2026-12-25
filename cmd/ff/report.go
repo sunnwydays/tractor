@@ -180,9 +180,9 @@ func (r *reporter) sizes() error {
 }
 
 func (r *reporter) league() error {
-	names := []string{"greedy", "rules:" + lab.Untuned, "rules", "search160", "learned", "think160"}
-	labels := []string{"Simple", "Hand-set rules", "Tuned rules", "Rules that simulate", "Self-taught network", "Network that simulates"}
-	l, err := lab.League(r.cfg, names, r.seeds(200), r.slow*2)
+	names := []string{"greedy", "rules:" + lab.Untuned, "rules", lab.Taught, "search40", "learned", "think40"}
+	labels := []string{"Simple", "Hand-set rules", "Tuned rules", "Tuned rules, two habits more", "Rules that simulate", "Self-taught network", "Network that simulates"}
+	l, err := lab.League(r.cfg, names, r.seeds(200), r.slow)
 	if err != nil {
 		return err
 	}
