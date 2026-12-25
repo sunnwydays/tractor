@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,10 +34,21 @@ var Named = map[string]Strategy{}
 // "search40:BuryVoid=0", where 40 is the number of dealt worlds per decision.
 // "learned" uses its networks for everything, "learned:call+bury" only for those.
 // "think40" is the learned bot that also plays its best ideas out on 40 worlds.
+// "count50" follows the rules, but shows a called card only once the landlord's
+// side is 50 points ahead, and "join40" once it wins at least half of 40 worlds.
+// "learned@friend" is learned while its card is called, or in another role of
+// Scope, and the tuned rules otherwise.
 // "told" and "allseeing" cheat: they know the friends, or every hand.
 func Parse(spec string) (Strategy, error) {
 	if s, ok := Named[spec]; ok {
 		return s, nil
+	}
+	if rest, role, ok := strings.Cut(spec, "@"); ok {
+		s, err := Parse(rest)
+		if err == nil && !slices.Contains(Scopes[1:], Scope(role)) {
+			err = fmt.Errorf("unknown role %q", role)
+		}
+		return Strategy{spec, func(seed uint64) bot.Bot { return only{Scope(role), s.Make(seed), bot.NewRules(bot.Default())} }}, err
 	}
 	name, changes, _ := strings.Cut(spec, ":")
 	switch name {
@@ -63,12 +75,36 @@ func Parse(spec string) (Strategy, error) {
 	case "search":
 		w, err := bot.Default().With(changes)
 		return Strategy{spec, func(seed uint64) bot.Bot { return bot.NewSearch(w, worlds, seed) }}, err
+	case "join":
+		w, err := bot.Default().With(changes)
+		return Strategy{spec, func(seed uint64) bot.Bot { return bot.JoinByTrial(w, worlds, seed) }}, err
+	case "count":
+		w, err := bot.Default().With(changes)
+		if num == "" {
+			worlds = 50
+		}
+		return fixed(spec, bot.JoinByCount(w, worlds)), err
 	case "think":
 		nets, err := bot.Trained().Only(changes)
 		return Strategy{spec, func(seed uint64) bot.Bot { return bot.NewThinker(nets, worlds, seed) }}, err
 	}
 	return Strategy{}, fmt.Errorf("unknown strategy %q", name)
 }
+
+// only plays one way in a role and another way outside of it.
+type only struct {
+	role      Scope
+	in, other bot.Bot
+}
+
+func (b only) now(v game.View) bot.Bot {
+	if b.role.covers(v, v.Seat) {
+		return b.in
+	}
+	return b.other
+}
+
+func (b only) Act(v game.View) game.Action { return b.now(v).Act(v) }
 
 // Scope says who plays the changed strategy.
 type Scope string
@@ -135,6 +171,9 @@ func Play(s *game.State, pick func(v game.View) bot.Bot) {
 	for s.Phase != game.Done {
 		v := s.View(s.ToAct)
 		b := pick(v)
+		if o, ok := b.(only); ok {
+			b = o.now(v)
+		}
 		if _, ok := b.(*bot.Oracle); ok {
 			v = s.OpenView(s.ToAct)
 		}

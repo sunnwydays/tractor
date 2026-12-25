@@ -3,6 +3,7 @@ package bot
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"ffl/internal/game"
@@ -23,6 +24,8 @@ func bots() map[string]Bot {
 		"daring":    with("DeclareAt=0,DeclareJ=5,DeclareA=-5,SoloAt=20,Hedge=1,Reveal=8,CallLate=20,Throw=0.02"),
 		"learned":   NewLearned(Trained()),
 		"oracle":    &Oracle{with(""), true}, // blind like the others unless it gets an OpenView
+		"counting":  JoinByCount(Default(), 50),
+		"trying":    JoinByTrial(Default(), 4, 1),
 	}
 }
 
@@ -166,6 +169,67 @@ func TestNetworkHasASay(t *testing.T) {
 	for _, x := range []struct{ got, want float64 }{{liked.Value, -0.825}, {disliked.Value, -1.075}, {unasked.Value, -0.9}} {
 		if math.Abs(x.got-x.want) > 1e-9 {
 			t.Fatalf("worth %.3f, want %.3f", x.got, x.want)
+		}
+	}
+}
+
+// Whoever holds a called card must be offered both sides, know which play means
+// what, and join the landlord when that side is ahead and not before.
+func TestJoiner(t *testing.T) {
+	met := map[bool]int{}
+	for seed := uint64(0); seed < 150; seed++ {
+		b := JoinByCount(Default(), 50)
+		if seed%3 == 0 {
+			b = JoinByTrial(Default(), 20, seed)
+		}
+		s := game.NewRound(game.MustConfig(7+int(seed%3)), seed, nil, 0, 0)
+		for s.Phase != game.Done {
+			v := s.View(s.ToAct)
+			mine := func(s *game.State) bool { return slices.Contains(s.Slots[:s.NCalls], v.Seat) }
+			had := mine(s)
+			a := b.Act(v)
+			show, keep, ok := b.Dilemma(v)
+			next := *s
+			next.Do(&a)
+			if s.Phase == game.PlayPhase && !had && Shows(v, &a.Play) != mine(&next) {
+				t.Fatalf("seed %d trick %d: %v doesn't do what Shows says", seed, s.TrickNo, a.Play)
+			}
+			if ok {
+				ahead := b.Ahead(v)
+				met[ahead]++
+				w := Default()
+				if odds := Suspicion(v, &w)[v.Seat]; odds <= 0 || odds >= 1 {
+					t.Fatalf("seed %d trick %d: a friend with a chance of %.2f has nothing to decide", seed, s.TrickNo, odds)
+				}
+				if had || !Shows(v, &show.Action.Play) || Shows(v, &keep.Action.Play) {
+					t.Fatalf("seed %d trick %d: no choice between %v and %v", seed, s.TrickNo, show.Action.Play, keep.Action.Play)
+				}
+				if ahead != (a == show.Action) || ahead == (a == keep.Action) {
+					t.Fatalf("seed %d trick %d: %v with the landlord ahead: %v", seed, s.TrickNo, a.Play, ahead)
+				}
+			}
+			*s = next
+		}
+	}
+	if met[true] < 50 || met[false] < 50 {
+		t.Fatalf("too few choices: %v", met)
+	}
+}
+
+// The lead counts what everybody saw: the landlord's side against the rest,
+// without the seat that asks.
+func TestLead(t *testing.T) {
+	s := game.NewRound(game.MustConfig(7), 1, nil, 0, 0)
+	b := NewRules(Default())
+	for s.Phase != game.PlayPhase {
+		a := b.Act(s.View(s.ToAct))
+		s.Do(&a)
+	}
+	s.Landlord, s.Friends, s.Slots = 2, 1<<4, [len(s.Slots)]int8{5, -1, -1}
+	s.PointsWon = [len(s.PointsWon)]int16{5, 10, 40, 20, 35, 15, 25}
+	for seat, want := range map[int8]int{0: 90 - 55, 1: 90 - 50, 2: 90 - 60, 3: 90 - 40, 6: 90 - 35} {
+		if got := Lead(s.View(seat)); got != want {
+			t.Errorf("seat %d counts a lead of %d, want %d", seat, got, want)
 		}
 	}
 }
