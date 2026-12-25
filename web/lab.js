@@ -12,8 +12,7 @@ function finding(f, scale) {
   const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
   row.dataset.id = f.title;
   row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
-  // The bots that simulate take too long to try here.
-  if (!/search|think/.test(f.with + f.without)) row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
+  row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
   return row;
 }
 
@@ -49,7 +48,9 @@ export function playbook(root, query) {
 }
 
 // What a side of an experiment can play, apart from the characters.
-const CHEATS = [{ spec: 'told', name: 'A spy', style: 'who is told the friends', about: 'Plays the tuned rules, but knows from the start who is on which side.' },
+const OTHERS = [{ spec: 'think40', name: 'The coach', style: 'who thinks it through', about: 'The network, but it tries its best ideas on 40 possible deals before every move.' },
+  { spec: 'search40', name: 'A calculator', style: 'who simulates every move', about: 'The tuned rules, but every idea is tried on 40 possible deals first.' },
+  { spec: 'told', name: 'A spy', style: 'who is told the friends', about: 'Plays the tuned rules, but knows from the start who is on which side.' },
   { spec: 'allseeing', name: 'A cheat', style: 'who sees every hand', about: 'Plays the tuned rules, but looks at everybody’s cards.' }];
 const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search|think)/.test(spec) ? spec : 'rules:' + spec);
 
@@ -68,15 +69,18 @@ export function lab(root, query) {
   const sides = {}; // what each side plays, as a function
 
   Promise.all([api('weights'), api('characters')]).then(([weights, people]) => {
-    const styles = [...people.map(c => ({ spec: c.spec, name: c.name, style: c.style, about: c.about })), ...CHEATS];
+    const styles = [...people.map(c => ({ spec: c.spec, name: c.name, style: c.style, about: c.about })), ...OTHERS];
     const pick = (sel, spec) => { // adds what isn't on the list
       if (![...sel.options].some(o => o.value === spec)) sel.add(new Option(spec, spec));
       sel.value = spec;
     };
     const options = list => list.map(x => `<option value="${x.spec}">${x.name} ${x.style}</option>`).join('');
-    form.field.innerHTML = options(styles.filter(x => !CHEATS.includes(x)));
+    form.field.innerHTML = options(people);
     pick(form.field, full(query.get('field')));
     form.scope.value = query.get('scope') ?? 'landlord';
+    // The players who simulate are slow, so they start with fewer deals.
+    const unhurried = () => { if (/search|think/.test(form.field.value + sides.base() + sides.variant())) form.n.value = 2000; };
+    form.field.onchange = unhurried;
     for (const [k, start] of [['base', query.get('base') ?? ''], ['variant', query.get('variant') ?? 'BuryVoid=0']]) {
       const box = page.querySelector(`[data-k=${k}]`), rows = el('<div class="rows"></div>'), none = el('<div class="dim none"></div>');
       const style = el(`<select aria-label="Style">${options(styles)}</select>`), more = el('<button type="button">Change a weight</button>');
@@ -103,7 +107,7 @@ export function lab(root, query) {
         if (kind === 'rules') (changes ?? '').split(',').filter(Boolean).forEach(c => add(...c.split('=')));
         note();
       };
-      style.onchange = () => set(style.value);
+      style.onchange = () => { set(style.value); unhurried(); };
       more.onclick = () => add('Tempo');
       box.append(style, rows, none, more);
       set(full(start));
@@ -113,6 +117,7 @@ export function lab(root, query) {
         return 'rules' + (c.length ? ':' + c.join(',') : '');
       };
     }
+    unhurried();
     if (query.get('variant') !== null) form.requestSubmit();
   }).catch(e => toast(e.message));
 

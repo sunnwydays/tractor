@@ -45,7 +45,7 @@ export function watch(root, query) {
   async function forecast(id) {
     for (const i of starts().concat(data.events.length)) {
       try {
-        const r = await api(`chance?id=${id}&i=${i}&worlds=120`);
+        const r = await api(`chance?id=${id}&i=${i}&worlds=400`);
         if (!alive || data.id !== id) return;
         odds.push({ at: i, v: r.win, points: r.points });
         drawTime();
@@ -158,7 +158,7 @@ export function watch(root, query) {
     const head = el(`<p>${name(e.seat)} ${e.leads ? 'leads' : 'follows'} in trick ${starts().filter(x => x <= at).length}. Choose another play to see how the round would have gone on.</p>`);
     pane.replaceChildren(head, el('<p class="dim">Trying every option…</p>'));
     let r;
-    try { r = await api(`whatif?id=${id}&i=${i}&worlds=60`); } catch (err) { toast(err.message); return; }
+    try { r = await api(`whatif?id=${id}&i=${i}&worlds=200`); } catch (err) { toast(err.message); return; }
     if (!alive || tag !== asked || tab !== 'whatif' || at !== i || data.id !== id) return;
     const list = el('<table class="branches"><thead><tr><th>Play</th><th class="r">Looked like</th><th>What really follows</th><th></th></tr></thead><tbody></tbody></table>');
     r.options.slice(0, 9).concat(r.options.slice(9).filter(o => o.taken)).forEach(o => {

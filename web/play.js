@@ -166,7 +166,7 @@ export function play(root) {
     const tag = ++asked;
     if (!coach || !st || st.phase === 'done' || st.toAct !== 0 || busy) return;
     try {
-      const a = await api(`coach?id=${st.id}&worlds=${st.phase === 'deal' ? 60 : 120}`);
+      const a = await api(`coach?id=${st.id}&worlds=${st.phase === 'deal' ? 120 : 400}`);
       if (tag !== asked || !alive) return;
       advice = a;
       drawTable(st); drawHand(st.hand, st); drawBar(); drawSide();
@@ -382,7 +382,7 @@ export function play(root) {
       let lost = 0, bad = 0;
       const rows = [];
       for (let k = 0; k < ids.length; k++) {
-        const r = await api(`review?id=${st.id}&i=${ids[k]}&worlds=150`);
+        const r = await api(`review?id=${st.id}&i=${ids[k]}&worlds=400`);
         if (!alive || !s.isConnected) return;
         s.querySelector('.meter i').style.width = ((k + 1) / ids.length) * 100 + '%';
         const a = r.advice, c = a.options[a.chosen];
