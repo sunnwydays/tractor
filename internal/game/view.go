@@ -7,9 +7,22 @@ import "math/rand/v2"
 type View struct {
 	s    *State
 	Seat int8
+	open bool
 }
 
-func (s *State) View(seat int8) View { return View{s, seat} }
+func (s *State) View(seat int8) View { return View{s: s, Seat: seat} }
+
+// OpenView also shows hidden cards to a bot that asks for the Truth. Only the
+// lab makes one, to measure what knowing more would be worth.
+func (s *State) OpenView(seat int8) View { return View{s, seat, true} }
+
+// Truth is the real round in an OpenView, nil in every other view.
+func (v View) Truth() *State {
+	if v.open {
+		return v.s
+	}
+	return nil
+}
 
 func (v View) Cfg() *Config              { return v.s.Cfg }
 func (v View) Ctx() *Ctx                 { return v.s.Ctx }
@@ -36,14 +49,13 @@ func (v View) Lead() *Lead               { return &v.s.Lead }
 func (v View) TrickN() int               { return int(v.s.TrickN) } // plays so far this trick
 func (v View) TrickPts() int             { return int(v.s.TrickPts) }
 func (v View) Best() (int8, int)         { return v.s.BestSeat, v.s.BestKey }
+func (v View) Played(p int8) *Play       { return &v.s.Trick[p] } // in this trick, if p has played
 func (v View) PointsWon(p int8) int      { return int(v.s.PointsWon[p]) }
 func (v View) Seen() *Hand               { return &v.s.Seen }
 func (v View) Void(p int8, g int) bool   { return v.s.Void[p]>>g&1 == 1 }
 func (v View) NoPair(p int8, g int) bool { return v.s.NoPair[p]>>g&1 == 1 }
 func (v View) Held(p int8) *Hand         { return &v.s.Held[p] }
-func (v View) Fed(p int8) int            { return int(v.s.Fed[p]) }
-func (v View) Beat(p int8) int           { return int(v.s.Beat[p]) }
-func (v View) Passed(p int8) int         { return int(v.s.Passed[p]) }
+func (v View) Tells(p int8) *Tells       { return &v.s.Tells[p] }
 func (v View) DeadHeld(c Card) int       { return int(v.s.DeadHeld(c)) }
 
 // Buried is the kitty the landlord buried, nil for everyone else.

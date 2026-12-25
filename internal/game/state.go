@@ -107,11 +107,28 @@ type State struct {
 	Void   [MaxPlayers]uint8 // bit g: showed out of effective suit g
 	NoPair [MaxPlayers]uint8 // bit g: followed a pair of suit g without one
 	Held   [MaxPlayers]Hand  // copies a seat has shown it holds (the landlord may have buried them)
-	Fed    [MaxPlayers]int16 // points put on tricks the known landlord team was winning
-	Beat   [MaxPlayers]int16 // points in tricks taken over from the known landlord team
-	Passed [MaxPlayers]uint8 // followed the called suit without playing an open called card
+	Tells  [MaxPlayers]Tells
 	Result *Result
 }
+
+// Tell is something a seat does in public that hints at which side it is on.
+type Tell uint8
+
+const (
+	Fed       Tell = iota // points put on tricks the known landlord team was winning
+	Starved               // times it gave no points to such a trick
+	Took                  // times it took such a trick over
+	FedOther              // points put on tricks somebody else was winning
+	TookOther             // times it took over a trick from somebody else
+	Passed                // followed the called suit without playing an open called card
+	LedTrump              // times it led trumps
+	LedCalled             // times it led the called suit without a called card
+	LedOther              // times it led another suit
+	NumTells
+)
+
+// Tells counts each tell of one seat while its side was unknown.
+type Tells [NumTells]int16
 
 func (s *State) next(seat int8) int8 {
 	if seat++; int(seat) == s.Cfg.Players {
@@ -460,6 +477,7 @@ func (s *State) play(want *Play) {
 		}
 		s.Lead = MakeLead(cards, x)
 		s.BestSeat, s.BestKey, s.TrickPts = p, int(s.Lead.G[0].Top), 0
+		s.noticeLead(p, cards)
 	} else {
 		in := 0
 		for _, c := range cards.Cards() {
@@ -505,6 +523,16 @@ func (s *State) DeadHeld(c Card) uint8 {
 // Known is the public landlord team: the landlord and the revealed friends.
 func (s *State) Known() uint16 { return s.Friends | 1<<s.Landlord }
 
+// Holders are the seats, apart from the landlord, that hold a card.
+func (s *State) Holders(c Card) (who uint16) {
+	for p := 0; p < s.Cfg.Players; p++ {
+		if p != int(s.Landlord) && s.Hands[p][c] > 0 {
+			who |= 1 << p
+		}
+	}
+	return
+}
+
 // notice records what everyone learns from a follow, before it can take the
 // trick. in is how many of the cards are of the led suit, key the play's strength.
 func (s *State) notice(p int8, cards *Play, in, key int) {
@@ -523,20 +551,50 @@ func (s *State) notice(p int8, cards *Play, in, key int) {
 			s.NoPair[p] |= 1 << g
 		}
 	}
-	if in > 0 && s.NCalls > 0 && s.Ctx.Group[s.Calls[0].Card] == g {
-		for i, c := range s.Calls[:s.NCalls] {
-			if s.Slots[i] < 0 && !slices.Contains(cards.Cards(), c.Card) {
-				s.Passed[p]++
-				break
-			}
+	known, t := s.Known(), &s.Tells[p]
+	if known>>p&1 == 1 {
+		return
+	}
+	if in > 0 && s.NCalls > 0 && s.Ctx.Group[s.Calls[0].Card] == g && s.withheld(cards) {
+		t[Passed]++
+	}
+	pts, ll := int16(cards.Points()), known>>s.BestSeat&1 == 1
+	switch {
+	case key > s.BestKey && ll:
+		t[Took]++
+	case key > s.BestKey:
+		t[TookOther]++
+	case !ll:
+		t[FedOther] += pts
+	case pts > 0:
+		t[Fed] += pts
+	default:
+		t[Starved]++
+	}
+}
+
+// withheld reports whether a play leaves out an open called card.
+func (s *State) withheld(cards *Play) bool {
+	for i, c := range s.Calls[:s.NCalls] {
+		if s.Slots[i] < 0 && !slices.Contains(cards.Cards(), c.Card) {
+			return true
 		}
 	}
-	if known := s.Known(); known>>p&1 == 0 && known>>s.BestSeat&1 == 1 {
-		if key > s.BestKey {
-			s.Beat[p] += s.TrickPts + int16(cards.Points())
-		} else {
-			s.Fed[p] += int16(cards.Points())
-		}
+	return false
+}
+
+// noticeLead is notice for the seat that leads.
+func (s *State) noticeLead(p int8, cards *Play) {
+	if s.Known()>>p&1 == 1 || s.NCalls == 0 {
+		return
+	}
+	switch g := s.Lead.Suit; {
+	case g == Trump:
+		s.Tells[p][LedTrump]++
+	case g != s.Ctx.Group[s.Calls[0].Card]:
+		s.Tells[p][LedOther]++
+	case s.withheld(cards):
+		s.Tells[p][LedCalled]++
 	}
 }
 

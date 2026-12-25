@@ -18,19 +18,24 @@ type read struct {
 	cnt   [5]int    // my cards per suit
 	unIn  [5]int    // hidden cards per suit
 	side  [game.MaxPlayers]float64
-	late  float64 // 0 at the first trick, 1 at the last
-	ll    bool    // I am on the landlord team, as far as I know
-	open  game.Hand
+	late  float64   // 0 at the first trick, 1 at the last
+	ll    bool      // I am on the landlord team, as far as I know
+	open  game.Hand // open calls by card
+	need  game.Hand // copies still missing to fill the next of them
 	nOpen int
 	// Per suit, filled when needed: chance that a given hidden card of the suit
 	// sits with a seat, and log(1 - that).
 	have [5]bool
 	p    [5][game.MaxPlayers]float64
 	lnq  [5][game.MaxPlayers]float64
+	f    facts // about the candidate being scored
 }
 
 func newRead(v game.View, w *Weights) *read {
 	r := &read{v: v, w: w, x: v.Ctx(), h: v.Hand(), me: v.Seat, n: v.Cfg().Players, un: v.Unseen()}
+	if w.MemTrump == 0 || w.MemHigh == 0 || w.MemLow == 0 {
+		r.forget()
+	}
 	for c := range r.un {
 		g := r.x.Group[c]
 		r.cnt[g] += int(r.h[c])
@@ -41,15 +46,46 @@ func newRead(v game.View, w *Weights) *read {
 	return r
 }
 
+// forget puts the played cards this player doesn't keep track of back among the
+// hidden ones, except those of the trick on the table.
+func (r *read) forget() {
+	gone := *r.v.Seen()
+	if n := r.v.TrickN(); n > 0 {
+		for p, i := r.v.Leader(), 0; i < n; i++ {
+			for _, c := range r.v.Played(p).Cards() {
+				gone[c]--
+			}
+			if p++; int(p) == r.n {
+				p = 0
+			}
+		}
+	}
+	for c := range gone {
+		mem := r.w.MemLow
+		if card := game.Card(c); r.x.IsTrump(card) {
+			mem = r.w.MemTrump
+		} else if game.Rank(card) >= 12 {
+			mem = r.w.MemHigh
+		}
+		if mem == 0 {
+			r.un[c] += gone[c]
+		}
+	}
+}
+
+// void and noPair are what the player remembers about a seat.
+func (r *read) void(p int8, g int) bool   { return r.w.MemVoid != 0 && r.v.Void(p, g) }
+func (r *read) noPair(p int8, g int) bool { return r.w.MemVoid != 0 && r.v.NoPair(p, g) }
+
 // sides estimates how likely each seat is on my team.
 func (r *read) sides() {
 	v := r.v
 	known := v.Known()
 	r.ll = known>>r.me&1 == 1
 	var friend [game.MaxPlayers]float64
-	calls := v.Calls()
-	free := 0.0 // open calls somebody else will fill
-	for i, c := range calls {
+	free, held := 0, 0 // open calls somebody else will fill, and those I could
+	miss := 1.0        // chance that others beat me to all of mine
+	for i, c := range v.Calls() {
 		if s := v.Slot(i); s >= 0 {
 			friend[s] = 1
 			r.ll = r.ll || s == r.me
@@ -59,11 +95,14 @@ func (r *read) sides() {
 		if int(r.h[c.Card])+int(r.un[c.Card]) < need {
 			continue // can't be filled any more
 		}
-		r.open[c.Card]++
+		if r.open[c.Card]++; r.need[c.Card] == 0 || need < int(r.need[c.Card]) {
+			r.need[c.Card] = uint8(need)
+		}
 		r.nOpen++
 		if !v.IsLandlord() && r.h[c.Card] > 0 {
-			r.ll = true
+			miss *= 1 - Mine(r.h[c.Card], r.un[c.Card])
 			if int(r.h[c.Card]) >= need || r.un[c.Card] == 0 {
+				held++
 				continue
 			}
 		}
@@ -71,53 +110,106 @@ func (r *read) sides() {
 			free++
 		}
 	}
-	if free > 0 {
+	in := 0.0 // chance that I am on the landlord team
+	if r.ll {
+		in = 1
+	} else if miss < 1 {
+		in = 1 - r.w.Hedge*miss
+	}
+	r.ll = in > 0
+	other := friend // the same if I am not
+	if t := v.Truth(); t != nil {
+		told(t, &friend)
+		if r.ll {
+			in = 1
+		}
+	} else if free > 0 {
 		FriendOdds(v, r.w, free, &friend)
 	}
+	if in == 0 {
+		other = friend
+	} else if in < 1 {
+		FriendOdds(v, r.w, free+held, &other)
+	}
 	for p := 0; p < r.n; p++ {
-		f := friend[p]
+		f, o := friend[p], other[p]
 		if known>>p&1 == 1 {
-			f = 1
+			f, o = 1, 1
 		}
-		if !r.ll {
-			f = 1 - f
-		}
-		r.side[p] = f
+		r.side[p] = in*f + (1-in)*(1-o)
 	}
 	r.side[r.me] = 1
 }
 
-// FriendOdds spreads the open calls over the seats that could still fill them,
-// tilted by who helped or hurt the landlord. Seats already set to 1 keep it.
-func FriendOdds(v game.View, w *Weights, free float64, friend *[game.MaxPlayers]float64) {
-	calls := v.Calls()
-	suit := int(v.Ctx().Group[calls[0].Card])
-	known := v.Known()
-	var e [game.MaxPlayers]float64
-	total := 0.0
-	for p := int8(0); int(p) < v.Cfg().Players; p++ {
-		if p == v.Seat || known>>p&1 == 1 || friend[p] == 1 || v.Void(p, suit) {
+// told marks the seats that hold an open called card.
+func told(s *game.State, friend *[game.MaxPlayers]float64) {
+	for i, c := range s.Calls[:s.NCalls] {
+		if s.Slots[i] >= 0 {
 			continue
 		}
-		e[p] = math.Exp(w.Doubt*float64(v.Fed(p)-v.Beat(p)) - w.Pass*float64(v.Passed(p)))
-		total += e[p]
-	}
-	left := free
-	for round := 0; round < 3 && left > 1e-6 && total > 0; round++ {
-		next, spill := 0.0, 0.0
-		for p := range e {
-			if e[p] == 0 {
-				continue
-			}
-			f := friend[p] + left*e[p]/total
-			if f >= 0.97 {
-				spill += f - 0.97
-				f, e[p] = 0.97, 0
-			}
-			friend[p] = f
-			next += e[p]
+		who, n := s.Holders(c.Card), 0.0
+		for p := 0; p < s.Cfg.Players; p++ {
+			n += float64(who >> p & 1)
 		}
-		left, total = spill, next
+		for p := range friend {
+			if who>>p&1 == 1 {
+				friend[p] = max(friend[p], 1/n)
+			}
+		}
+	}
+}
+
+// Again is how readily a known friend also fills the next call, against 1 for a
+// seat that has shown nothing. Fitted on simulated rounds.
+const Again = 0.6
+
+// FriendOdds gives each seat its chance to fill one of the open calls, tilted by
+// its tells. Seats already set to 1 are the known friends and keep it.
+func FriendOdds(v game.View, w *Weights, open int, friend *[game.MaxPlayers]float64) {
+	suit := int(v.Ctx().Group[v.Calls()[0].Card])
+	known := v.Known()
+	tw := w.Tells()
+	var e [game.MaxPlayers]float64
+	others := 0.0
+	for p := int8(0); int(p) < v.Cfg().Players; p++ {
+		switch {
+		case p == v.Seat || p == v.Landlord() || v.Void(p, suit):
+		case known>>p&1 == 1 || friend[p] == 1:
+			others += Again
+		default:
+			e[p] = math.Exp(Evidence(v.Tells(p), &tw))
+		}
+	}
+	Spread(open, others, &e, friend)
+}
+
+// Evidence is the log odds that a seat's tells add up to.
+func Evidence(t *game.Tells, w *[game.NumTells]float64) float64 {
+	sum := 0.0
+	for k, x := range t {
+		sum += w[k] * float64(x)
+	}
+	return sum
+}
+
+// Spread turns evidence into chances: each open call goes to one seat, in
+// proportion to e, and the same seat can fill several.
+func Spread(open int, others float64, e, friend *[game.MaxPlayers]float64) {
+	total := others
+	for _, x := range e {
+		total += x
+	}
+	if total == 0 {
+		return
+	}
+	for p, x := range e {
+		if x > 0 {
+			miss := 1.0
+			for i := 0; i < open; i++ {
+				miss *= 1 - x/total
+			}
+			friend[p] = 1 - miss
+		}
 	}
 }
 
@@ -137,7 +229,7 @@ func (r *read) spread(g int) {
 		total = k
 	}
 	for p := int8(0); int(p) < r.n; p++ {
-		if p != r.me && !r.v.Void(p, g) {
+		if p != r.me && !r.void(p, g) {
 			r.p[g][p] = float64(r.v.HandN(p))
 			total += r.p[g][p]
 		}
@@ -176,7 +268,7 @@ func (r *read) holds(p, g int, q game.Group, top int) float64 {
 	if q.W == 1 {
 		return 1 - math.Exp(r.lnq[g][p]*float64(r.above(g, top)))
 	}
-	if r.v.NoPair(int8(p), g) || r.v.HandN(int8(p)) < q.Size() {
+	if r.noPair(int8(p), g) || r.v.HandN(int8(p)) < q.Size() {
 		return 0
 	}
 	at := func(o int) float64 {
@@ -226,7 +318,7 @@ func (r *read) outcome(l *game.Lead, holder int8, key, left int, pts float64) (w
 		}
 		if g != game.Trump {
 			void := 1.0
-			if !r.v.Void(int8(p), g) {
+			if !r.void(int8(p), g) {
 				void = math.Exp(r.lnq[g][p] * float64(r.unIn[g]))
 			}
 			if void > 0.01 {
@@ -242,6 +334,24 @@ func (r *read) outcome(l *game.Lead, holder int8, key, left int, pts float64) (w
 		stands *= 1 - b*(1-s)
 	}
 	return
+}
+
+// beats is the chance that a seat still to act could take the trick over.
+func (r *read) beats(l *game.Lead, p, key int) float64 {
+	g, big, b := int(l.Suit), l.G[0], 0.0
+	r.spread(g)
+	r.spread(game.Trump)
+	if key < 100 && l.NG == 1 {
+		b = r.holds(p, g, big, key)
+	}
+	if g != game.Trump {
+		out := 1.0
+		if !r.void(int8(p), g) {
+			out = math.Exp(r.lnq[g][p] * float64(r.unIn[g]))
+		}
+		b += out * r.holds(p, game.Trump, big, max(key-100, -1))
+	}
+	return min(1, b)
 }
 
 // keeps values every card I hold.
@@ -296,15 +406,46 @@ func (r *read) spend(p *game.Play, keep *costs) float64 {
 	return sum
 }
 
+// Mine is the chance that somebody with h copies of an open called card fills the
+// call when un copies are hidden. Every copy is as good as another: in simulated
+// rounds it is 37% with 1 of 3, 50% with 1 of 2 and 66% with 2 of 3.
+func Mine(h, un uint8) float64 { return float64(h) / float64(h+un) }
+
 // Suspicion is the chance that each seat is on the landlord team, as the viewing
-// seat sees it.
+// seat sees it. It counts on others beating the viewer to a called card, while
+// newRead takes for granted that the viewer's own copy will do.
 func Suspicion(v game.View, w *Weights) []float64 {
-	r := newRead(v, w)
-	out := make([]float64, r.n)
+	out := make([]float64, v.Cfg().Players)
+	known, h, un := v.Known(), v.Hand(), v.Unseen()
+	var one [game.MaxPlayers]float64 // chance to fill a call, if somebody else does
+	for i := range v.Calls() {
+		if s := v.Slot(i); s >= 0 {
+			known |= 1 << s
+			one[s] = 1
+		}
+	}
+	if len(v.Calls()) > 0 {
+		FriendOdds(v, w, 1, &one)
+	}
+	for i, c := range v.Calls() {
+		if v.Slot(i) >= 0 || int(h[c.Card])+int(un[c.Card]) < int(c.Ordinal)-v.Copies(i) {
+			continue
+		}
+		mine := 0.0
+		if !v.IsLandlord() && h[c.Card] > 0 {
+			mine = Mine(h[c.Card], un[c.Card])
+		}
+		for p := range out {
+			q := (1 - mine) * one[p]
+			if p == int(v.Seat) {
+				q = mine
+			}
+			out[p] = 1 - (1-out[p])*(1-q)
+		}
+	}
 	for p := range out {
-		out[p] = r.side[p]
-		if !r.ll {
-			out[p] = 1 - out[p]
+		if known>>p&1 == 1 {
+			out[p] = 1
 		}
 	}
 	return out

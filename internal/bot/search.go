@@ -195,8 +195,8 @@ func (b *Search) stage(v game.View, live []*Eval, prior *game.Prior, from, to in
 			for i, e := range live {
 				s := world
 				s.Do(&e.Action)
-				res := b.Rules.Finish(&s)
-				e.vals[k] = value(s.Cfg, res, int(v.Seat))
+				res := Finish(&s, b.Rules)
+				e.vals[k] = Value(s.Cfg, res, int(v.Seat))
 				sum[i].N++
 				sw := res.SwingFor(int(v.Seat))
 				sum[i].Swing += sw
@@ -227,8 +227,36 @@ func (b *Search) stage(v game.View, live []*Eval, prior *game.Prior, from, to in
 	wg.Wait()
 }
 
-// Finish plays a round to the end with the rule-based bot in every seat.
-func (b *Rules) Finish(s *game.State) *game.Result {
+// Oracle knows more than a player can: who the friends are or, with Hands, every
+// card. It then plays each option out as things really are. Only the lab uses it,
+// to measure what information is worth.
+type Oracle struct {
+	Rules *Rules
+	Hands bool
+}
+
+func (b *Oracle) Act(v game.View) game.Action {
+	s := v.Truth()
+	if !b.Hands || s == nil {
+		return b.Rules.Act(v)
+	}
+	var best game.Action
+	most := math.Inf(-1)
+	for i, o := range b.Rules.Candidates(v) {
+		if i == 12 {
+			break
+		}
+		w := *s
+		w.Do(&o.Action)
+		if x := Value(s.Cfg, Finish(&w, b.Rules), int(v.Seat)); x > most {
+			best, most = o.Action, x
+		}
+	}
+	return best
+}
+
+// Finish plays a round to the end with one bot in every seat.
+func Finish(s *game.State, b Bot) *game.Result {
 	for s.Phase != game.Done {
 		a := b.Act(s.View(s.ToAct))
 		s.Do(&a)
@@ -236,9 +264,9 @@ func (b *Rules) Finish(s *game.State) *game.Result {
 	return s.Result
 }
 
-// value is the swing for a seat, half of it smoothed over the peasant points so
+// Value is the swing for a seat, half of it smoothed over the peasant points so
 // that a few points matter even far from a score band.
-func value(c *game.Config, r *game.Result, seat int) float64 {
+func Value(c *game.Config, r *game.Result, seat int) float64 {
 	step := float64(c.Rows[4] - c.Rows[3])
 	even := float64(c.Rows[3])
 	line := 0.25 + (even-float64(r.Points))/step
@@ -299,7 +327,7 @@ func (b *Rules) Forecast(v game.View, worlds, workers int, rng *rand.Rand) (win,
 					break
 				}
 				s := v.Sample(rand.New(rand.NewPCG(base, uint64(k))), &prior)
-				r := b.Finish(&s)
+				r := Finish(&s, b)
 				if r.LandlordWon {
 					w++
 				}

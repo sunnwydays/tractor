@@ -146,6 +146,12 @@ func (b *Rules) declare(v game.View) game.Action {
 		} else {
 			need += w.DeclareNT
 		}
+		switch v.Level(v.Seat) {
+		case 11:
+			need += w.DeclareJ
+		case 14:
+			need += w.DeclareA
+		}
 		need *= float64(size) / 22
 		s := trumpStrength(v.Hand(), v.Level(v.Seat), suit) + left*0.38
 		switch {
@@ -280,6 +286,12 @@ func (b *Rules) Calls(v game.View) []Option {
 				}
 				build(i+1, q, s)
 			}
+			for o := 2; o <= free; o++ { // only a later copy
+				q := a
+				q.Calls[q.NCalls] = game.Call{Card: c, Ordinal: uint8(o), Alive: true}
+				q.NCalls++
+				build(i+1, q, score+w.CallRank*float64(-i)+w.CallHeld*float64(h[c])+w.CallLate*float64(o-1))
+			}
 		}
 		build(0, game.Action{Kind: game.CallFriends}, base)
 	}
@@ -298,13 +310,19 @@ func (b *Rules) Calls(v game.View) []Option {
 // --- playing ---------------------------------------------------------------------
 
 func (b *Rules) eachPlay(v game.View, f func(p *game.Play, score float64)) {
-	r := newRead(v, &b.W)
-	if v.TrickN() > 0 {
+	newRead(v, &b.W).plays(f)
+}
+
+func (r *read) plays(f func(p *game.Play, score float64)) {
+	if r.v.TrickN() > 0 {
 		r.follows(f)
 	} else {
 		r.leads(f)
 	}
 }
+
+// facts is how the bot judged the candidate it is passing on.
+type facts struct{ win, stands, pts, spend, extras, safe float64 }
 
 // kittyPts is what the last trick is expected to add for the peasants.
 func (r *read) kittyPts(q game.Group) float64 {
@@ -330,6 +348,10 @@ func (r *read) extras(p *game.Play) float64 {
 	if r.nOpen > 0 && r.me != r.v.Landlord() {
 		for i, c := range p.Cards() {
 			if r.open[c] > 0 && (i == 0 || p.C[i-1] != c) {
+				if !r.fills(p, i) {
+					sum -= r.w.Reveal + r.w.RevealRace // spends the card for nothing
+					continue
+				}
 				sum += r.w.Reveal
 				if r.un[c] >= r.open[c] {
 					sum += r.w.RevealRace
@@ -351,6 +373,18 @@ func (r *read) extras(p *game.Play) float64 {
 	return sum
 }
 
+// fills reports whether the copies of card i in a play are enough to fill an open
+// call: the 2nd ace played counts, the 1st doesn't, when only the 2nd is called.
+func (r *read) fills(p *game.Play, i int) bool {
+	k := 0
+	for _, c := range p.Cards() {
+		if c == p.C[i] {
+			k++
+		}
+	}
+	return k >= int(r.need[p.C[i]])
+}
+
 func (r *read) follows(f func(p *game.Play, score float64)) {
 	v, x, l, w := r.v, r.x, r.v.Lead(), r.w
 	split := v.Cfg().SplitTriple
@@ -370,11 +404,12 @@ func (r *read) follows(f func(p *game.Play, score float64)) {
 			pts += r.kittyPts(l.G[0])
 		}
 		win, stands := r.outcome(l, who, key, left, pts)
-		score := win*pts - r.spend(&p, keep)
+		r.f = facts{win, stands, pts, r.spend(&p, keep), r.extras(&p), 1}
+		score := win*pts - r.f.spend
 		if who == r.me && !last {
 			score += w.Tempo * stands
 		}
-		f(&p, score+r.extras(&p))
+		f(&p, score+r.f.extras)
 	}
 	if last {
 		var p game.Play
@@ -450,7 +485,8 @@ func (r *read) leads(f func(p *game.Play, score float64)) {
 			pts += r.kittyPts(l.G[0])
 		}
 		win, stands := r.outcome(l, r.me, int(l.G[0].Top), r.n-1, pts)
-		s := win*pts - r.spend(p, keep) + r.extras(p) + w.LeadMany*float64(n-1)
+		r.f = facts{win, stands, pts, r.spend(p, keep), r.extras(p), 1}
+		s := win*pts - r.f.spend + r.f.extras + w.LeadMany*float64(n-1)
 		if n < all {
 			s += w.Tempo * stands
 		}
@@ -513,7 +549,9 @@ func (r *read) leads(f func(p *game.Play, score float64)) {
 				sum.Add(c, 1)
 			}
 			l := game.MakeLead(&sum, x)
-			f(&sum, ok*score(&l, &sum, g))
+			s := ok * score(&l, &sum, g)
+			r.f.safe = ok
+			f(&sum, s)
 		}
 	}
 }

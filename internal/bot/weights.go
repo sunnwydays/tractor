@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"ffl/internal/game"
 )
 
 // Weights is a strategy: every judgement of the rule-based bot as a number.
@@ -15,6 +17,8 @@ type Weights struct {
 	DeclareOver  float64 `doc:"extra strength needed to override someone"`
 	DeclareNT    float64 `doc:"extra strength needed for no-trump"`
 	DeclareCount float64 `doc:"extra strength per copy shown when choosing"`
+	DeclareJ     float64 `doc:"extra strength needed at level J, where losing as landlord costs you your levels"`
+	DeclareA     float64 `doc:"extra strength needed at level A, where you must win as landlord"`
 
 	// Burying.
 	BuryVoid  float64 `doc:"worth of each off suit left empty"`
@@ -29,6 +33,7 @@ type Weights struct {
 	CallSame float64 `doc:"worth of calling the same card twice"`
 	CallLen  float64 `doc:"worth per card held in the called suit"`
 	CallHeld float64 `doc:"worth per copy of the called card held"`
+	CallLate float64 `doc:"worth per copy skipped, as in calling only the 2nd ace"`
 	SoloAt   float64 `doc:"go alone from this trump strength"`
 
 	// What a card is worth keeping.
@@ -59,8 +64,31 @@ type Weights struct {
 	// Friends.
 	Reveal     float64 `doc:"hidden friend plays a called card"`
 	RevealRace float64 `doc:"extra when somebody else could take the call"`
-	Doubt      float64 `doc:"how much a hidden friend's helpfulness shows their side"`
-	Pass       float64 `doc:"how much following the called suit without the card clears a player"`
+	Hedge      float64 `doc:"hidden friend allows for another copy taking the call: 0 never, 1 as often as it happens"`
+
+	// Tells: how much each thing a player does speaks for them being a hidden
+	// friend, in log odds. Fitted to simulated rounds with "ff tells".
+	TellFed       float64 `doc:"each point given to a trick the landlord team is winning"`
+	TellStarved   float64 `doc:"giving no points to such a trick"`
+	TellTook      float64 `doc:"taking such a trick over"`
+	TellFedOther  float64 `doc:"each point given to a trick somebody else is winning"`
+	TellTookOther float64 `doc:"taking a trick over from somebody else"`
+	TellPassed    float64 `doc:"following the called suit without a called card"`
+	TellLedTrump  float64 `doc:"leading trumps"`
+	TellLedCalled float64 `doc:"leading the called suit without a called card"`
+	TellLedOther  float64 `doc:"leading another suit"`
+
+	// Memory: 1 remembers, 0 forgets everything but the cards on the table.
+	MemTrump float64 `doc:"1 remembers which trumps are gone, 0 forgets"`
+	MemHigh  float64 `doc:"1 remembers which off-suit aces, kings and queens are gone, 0 forgets"`
+	MemLow   float64 `doc:"1 remembers which other cards are gone, 0 forgets"`
+	MemVoid  float64 `doc:"1 remembers who ran out of a suit or of pairs, 0 forgets"`
+}
+
+// Tells are the friend-guessing weights, one per game.Tell.
+func (w *Weights) Tells() [game.NumTells]float64 {
+	return [game.NumTells]float64{w.TellFed, w.TellStarved, w.TellTook, w.TellFedOther, w.TellTookOther,
+		w.TellPassed, w.TellLedTrump, w.TellLedCalled, w.TellLedOther}
 }
 
 // Default is the best strategy found so far: hand-set, then tuned by self-play
@@ -69,11 +97,14 @@ func Default() Weights {
 	return Weights{
 		DeclareAt: 8, DeclareLast: 0, DeclareOver: 1, DeclareNT: 1, DeclareCount: 0.3,
 		BuryVoid: 6, BuryPoint: 0.6, BuryAce: 9, BuryHigh: 3, BuryPair: 3,
-		CallRank: 4, CallDead: -1, CallSame: -8, CallLen: -3, CallHeld: -1.5, SoloAt: 99,
+		CallRank: 4, CallDead: -1, CallSame: -8, CallLen: -3, CallHeld: -1.5, CallLate: -9, SoloAt: 99,
 		KeepTrump: 2, KeepTop: 4.5, KeepLate: 1, KeepBoss: 5, KeepHigh: 2, KeepPoint: 0.5, KeepPair: 3.4,
 		Expect: 1.5, Tempo: 2, WillBeat: 1, WillTrump: 0.4, MateHelp: 0.3, VoidGain: 3, Throw: 0.225,
 		Fish: 4, DrawLL: 2, DrawP: -3, LeadLong: 0.2, LeadMany: 0.5,
-		Reveal: 0.75, RevealRace: 0.75, Doubt: 0.06, Pass: 0.7,
+		Reveal: 0.75, RevealRace: 0.75, Hedge: 0,
+		TellFed: 0.026, TellStarved: -0.107, TellTook: 0.142, TellFedOther: -0.056, TellTookOther: 0.111,
+		TellPassed: 0.241, TellLedTrump: 0.239, TellLedCalled: -0.508, TellLedOther: -0.38,
+		MemTrump: 1, MemHigh: 1, MemLow: 1, MemVoid: 1,
 	}
 }
 

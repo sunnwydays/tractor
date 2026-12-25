@@ -1,5 +1,8 @@
 package lab
 
+// NoTells is play that never learns anything from how the others act.
+const NoTells = "TellFed=0,TellStarved=0,TellTook=0,TellFedOther=0,TellTookOther=0,TellPassed=0,TellLedTrump=0,TellLedCalled=0,TellLedOther=0"
+
 // Principles are the ideas the playbook measures. An empty change means the
 // tuned strategy as it is.
 var Principles = []Principle{
@@ -11,13 +14,17 @@ var Principles = []Principle{
 	{"call-same", "Calling friends", "Call two different cards", "“1st ace and 1st king” instead of “two aces”.", Landlord, "CallSame=20", "CallSame=-20"},
 	{"call-dead", "Calling friends", "Call alive, not dead", "A dead call needs you to hold the other copies, which usually means naming a weaker card.", Landlord, "CallDead=20,CallLen=0", "CallDead=-20,CallLen=0"},
 	{"call-short", "Calling friends", "Call in your shortest suit", "Friends cover that suit with its top cards, and you can trump it.", Landlord, "CallLen=3", "CallLen=-3"},
+	{"call-first", "Calling friends", "Call at least one 1st copy", "Somebody can show it right away. With only 2nd copies called, your friends stay hidden for long.", Landlord, "CallLate=20", ""},
 	{"solo", "Calling friends", "Don't go solo, even with strong trumps", "Winning alone doubles the levels, but it rarely works against a full table.", Landlord, "SoloAt=26", "SoloAt=99"},
-	{"reveal", "Playing as a friend", "Don't rush to show yourself as a friend", "Play the called card when it does something, such as winning the trick, not only to be seen.", Friend, "Reveal=15", ""},
+	{"reveal", "Playing as a friend", "For the team: don't rush to show yourself", "Play the called card when it does something, such as winning the trick, not only to be seen.", Friend, "Reveal=15", ""},
+	{"reveal-self", "Playing as a friend", "For yourself: show the called card early", "Whoever plays it first is the friend. Good for your own levels, not for the landlord's.", Seat, "", "Reveal=8"},
+	{"commit", "Playing as a friend", "Once your card is called, play for the landlord", "The call may go to another copy, but holding back until you know costs more.", Seat, "Hedge=1", ""},
 	{"draw-landlord", "Leading", "As landlord, lead trumps often", "It takes trumps away from the peasants.", Landlord, "DrawLL=-6", "DrawLL=6"},
 	{"draw-peasant", "Leading", "As a peasant, leave trumps alone", "Leading them costs your partners trumps too.", Peasant, "DrawP=6", "DrawP=-6"},
 	{"throw", "Leading", "Try throws that might fail", "A failed throw only forces a small lead, so the risk is cheap.", Seat, "Throw=0.999", ""},
 	{"pairs", "Card sense", "Keep pairs together", "They are hard to follow and win more points at once.", Seat, "KeepPair=0", ""},
 	{"big-trumps", "Card sense", "Save big trumps", "They win late tricks, and the last trick decides the kitty.", Seat, "KeepTop=0", ""},
+	{"last-trick", "Card sense", "Save your top trumps for the last trick", "It takes the kitty. Holding them back costs tricks before that, though.", Seat, "KeepLate=0", "KeepLate=3"},
 	{"void-play", "Card sense", "Run out of an off suit early", "Discard from short suits so that you can trump later.", Seat, "VoidGain=0", ""},
-	{"read-friends", "Card sense", "Guess the friends from how they play", "Watch who feeds the landlord and who takes tricks away.", Peasant, "Doubt=0,Pass=0", ""},
+	{"read-friends", "Card sense", "Guess the friends from how they play", "Watch who feeds the landlord and who takes tricks away.", Peasant, NoTells, ""},
 }

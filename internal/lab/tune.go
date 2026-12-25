@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -62,11 +63,15 @@ func (t *Tuner) gain(w bot.Weights, scopes []Scope, from uint64, base [][]float6
 	return sum, math.Sqrt(se)
 }
 
+// apart are weights that single rounds can't tune: no declaration means a redeal,
+// levels only matter over a match, tells are fitted, and memory is a handicap.
+var apart = []string{"DeclareLast", "DeclareJ", "DeclareA", "Tell", "Mem"}
+
 // Pass nudges every weight up and down once and keeps clear improvements.
 func (t *Tuner) Pass(step float64) (changed int) {
 	for i, name := range bot.Names() {
-		if name == "DeclareLast" || name == "SoloAt" && t.W.SoloAt > 90 {
-			continue // no declaration means a redeal, so these are studied apart
+		if name == "SoloAt" && t.W.SoloAt > 90 || slices.ContainsFunc(apart, func(p string) bool { return strings.HasPrefix(name, p) }) {
+			continue
 		}
 		scopes := scopesFor(name)
 		base := make([][]float64, len(scopes))
@@ -102,10 +107,8 @@ func (t *Tuner) Pass(step float64) (changed int) {
 
 func scale(name string) float64 {
 	switch name {
-	case "WillBeat", "WillTrump", "MateHelp", "Throw", "KeepPoint", "BuryPoint", "Pass":
+	case "WillBeat", "WillTrump", "MateHelp", "Throw", "KeepPoint", "BuryPoint":
 		return 0.3
-	case "Doubt":
-		return 0.03
 	}
 	return 1
 }
