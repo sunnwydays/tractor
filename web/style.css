@@ -134,7 +134,8 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .sheet h2 { font-size: 25px; margin-bottom: 6px; }
 .sheet table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 .sheet td, .sheet th { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; }
-.sheet .acts { display: flex; gap: 9px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+/* The buttons stay in sight when the rest has to scroll. */
+.sheet .acts { display: flex; gap: 9px; justify-content: flex-end; flex-wrap: wrap; position: sticky; bottom: -20px; margin: 4px -24px -20px; padding: 14px 24px 18px; background: linear-gradient(#12191700, #121917 12px); }
 .form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 11px 16px; align-items: center; margin: 16px 0; }
 .form select, .form input { width: 100%; min-width: 0; }
 .caller { display: grid; gap: 9px; margin: 12px 0; }
@@ -159,12 +160,12 @@ main { flex: 1; min-height: 0; overflow: auto; }
   .felt { min-height: 430px; border-radius: 90px; }
   .side { border-left: 0; border-top: 1px solid var(--line); }
   :root { --cw: 46px; }
-  .seat { width: 92px; }
+  .seat { width: 116px; }
   .brand span { display: none; }
   .top { gap: 12px; padding: 0 12px; } nav a { padding: 0 9px; }
   nav { overflow-x: auto; scrollbar-width: none; }
-  .meet { grid-template-columns: 1fr; }
 }
+@media (max-width: 560px) { .seat { width: 82px; } .pod .sub, .voids { white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* watch */
@@ -282,7 +283,8 @@ svg.signed { width: 220px; height: 20px; display: block; } svg.signed .value { f
 .seal.red { background: var(--fr); color: #fff; box-shadow: inset 0 0 0 3px #ffffff55, 0 8px 26px #000a; } .seal.gold { background: var(--gold); color: #241a05; box-shadow: inset 0 0 0 3px #241a0544, 0 8px 26px #000a; }
 @keyframes stamp { 0% { opacity: 0; scale: 2.6; } 14% { opacity: 1; scale: .94; } 20%, 72% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
 .caller .nth { padding: 5px 12px; } .caller .say { margin: -4px 0 4px 48px; font-size: 13px; }
-.meet { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 20px; font-size: 13px; } .meet b { color: var(--gold); }
+.sheet:has(.meet) { width: min(700px, 92%); }
+.meet { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px 20px; font-size: 13px; } .meet b { color: var(--gold); }
 .same table { margin: 8px 0 6px; }
 
 /* train */
