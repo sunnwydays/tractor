@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -196,6 +197,28 @@ func (b *Learned) Act(v game.View) game.Action {
 		}
 	}
 	return q.Opts[best].Action
+}
+
+// Candidates lists the options of a decision with the levels the network thinks
+// they are worth against each other, best first.
+func (b *Learned) Candidates(v game.View) []Option {
+	net := b.Nets.For(v.Phase())
+	if net == nil {
+		out := b.Rules.Candidates(v)
+		for i := range out {
+			out[i].Score = Unrated // the rules don't score in levels
+		}
+		return out
+	}
+	q := asks.Get().(*Ask)
+	defer asks.Put(q)
+	q.Fill(b.Rules, v, b.Keep, 0, nil)
+	out := slices.Clone(q.Opts)
+	for i, x := range q.Rate(net) {
+		out[i].Score = float64(x)
+	}
+	slices.SortStableFunc(out, func(x, y Option) int { return cmp.Compare(y.Score, x.Score) })
+	return out
 }
 
 //go:embed nets

@@ -17,7 +17,7 @@ export function watch(root, query) {
   const name = p => seatName(p, human());
 
   const form = el(`<form><label>Players <select name="players"><option>7</option><option>8</option><option>9</option></select></label>
-    <label>Bots <select name="bots"><option value="rules">Strong</option><option value="characters">Characters</option><option value="learned">Self-taught</option><option value="search20">Calculating</option><option value="greedy">Simple</option></select></label>
+    <label>Bots <select name="bots"><option value="rules">Strong</option><option value="characters">Characters</option><option value="search20">Calculating</option><option value="learned">Self-taught</option><option value="think160">Self-taught, calculating</option><option value="greedy">Simple</option></select></label>
     <label>Seed <input name="seed" size="8" inputmode="numeric" placeholder="random"></label><button class="main">Watch a round</button></form>`);
   const steps = el('<div class="steps"></div>');
   tools.append(form, steps);
@@ -165,7 +165,7 @@ export function watch(root, query) {
       const tr = el(`<tr class="${o.taken ? 'taken' : ''}"><td class="c"></td><td class="r num"><b>${pct(o.win)}</b><div class="dim">${o.behind < 0.005 ? 'best' : signed(-o.behind) + ' lv'}</div></td><td class="num"><i class="key ${o.held ? 'gold' : 'blue'}"></i>${o.held ? 'Landlord team' : 'Peasants'}<div class="dim">${o.then} points</div></td><td class="r"></td></tr>`);
       tr.querySelector('.c').append(cardRow(o.action.cards, s, 'mini'));
       const b = el(`<button ${o.taken ? 'disabled' : ''}>${o.taken ? 'Played' : 'Play this'}</button>`);
-      b.onclick = () => fork(i, o, e);
+      b.onclick = async () => { b.disabled = true; b.textContent = 'Playing…'; await fork(i, o, e); b.disabled = false; b.textContent = 'Play this'; };
       tr.lastElementChild.append(b);
       list.querySelector('tbody').append(tr);
     });

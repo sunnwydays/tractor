@@ -149,7 +149,9 @@ func tryPuzzle(load func() ([]lab.Puzzle, error)) http.HandlerFunc {
 			fail(w, http.StatusBadRequest, err)
 			return
 		}
-		x := t.advise(t.s, &a, 400)
+		b := bot.NewSearch(bot.Default(), 400, t.seed) // as the other options were rated
+		b.Workers = workers()
+		x := t.advise(b, t.s, &a)
 		send(w, x.Options[x.Chosen])
 	}
 }

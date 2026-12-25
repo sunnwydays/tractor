@@ -32,6 +32,7 @@ var Named = map[string]Strategy{}
 // Parse reads "greedy", "rules" or "rules:BuryVoid=0,Tempo=3", and "search" or
 // "search40:BuryVoid=0", where 40 is the number of dealt worlds per decision.
 // "learned" uses its networks for everything, "learned:call+bury" only for those.
+// "think40" is the learned bot that also plays its best ideas out on 40 worlds.
 // "told" and "allseeing" cheat: they know the friends, or every hand.
 func Parse(spec string) (Strategy, error) {
 	if s, ok := Named[spec]; ok {
@@ -51,15 +52,20 @@ func Parse(spec string) (Strategy, error) {
 		w, err := bot.Default().With(changes)
 		return fixed(spec, &bot.Oracle{Rules: bot.NewRules(w), Hands: name == "allseeing"}), err
 	}
-	if num, ok := strings.CutPrefix(name, "search"); ok {
-		worlds := 40
-		if num != "" {
-			if _, err := fmt.Sscan(num, &worlds); err != nil || worlds < 1 {
-				return Strategy{}, fmt.Errorf("bad strategy %q", name)
-			}
+	kind := strings.TrimRight(name, "0123456789")
+	worlds, num := 40, name[len(kind):]
+	if num != "" {
+		if _, err := fmt.Sscan(num, &worlds); err != nil || worlds < 1 {
+			return Strategy{}, fmt.Errorf("bad strategy %q", name)
 		}
+	}
+	switch kind {
+	case "search":
 		w, err := bot.Default().With(changes)
 		return Strategy{spec, func(seed uint64) bot.Bot { return bot.NewSearch(w, worlds, seed) }}, err
+	case "think":
+		nets, err := bot.Trained().Only(changes)
+		return Strategy{spec, func(seed uint64) bot.Bot { return bot.NewThinker(nets, worlds, seed) }}, err
 	}
 	return Strategy{}, fmt.Errorf("unknown strategy %q", name)
 }

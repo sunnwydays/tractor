@@ -12,27 +12,48 @@ import (
 
 // Search picks plays by simulation: it deals the hidden cards in ways that fit
 // what its seat knows, plays every candidate out on the same deals with the
-// rule-based bot, and keeps the best average.
+// rule-based bot, and keeps the best average. With a Net the network names the
+// candidates, and its opinion of them counts like Trust more deals.
 type Search struct {
 	Rules   *Rules
+	Net     *Learned // may be nil
+	Trust   float64
 	Worlds  int     // deals per decision
-	Keep    int     // candidates taken from the rule-based bot
+	Keep    int     // candidates looked at
 	Margin  float64 // standard errors a candidate must gain to replace the rule-based choice
 	Workers int     // goroutines per decision
 	rng     *rand.Rand
 }
 
 func NewSearch(w Weights, worlds int, seed uint64) *Search {
-	return &Search{NewRules(w), worlds, 8, 1, 1, rand.New(rand.NewPCG(seed, 5))}
+	return &Search{Rules: NewRules(w), Worlds: worlds, Keep: 8, Margin: 1, Workers: 1, rng: rand.New(rand.NewPCG(seed, 5))}
 }
+
+// NewThinker is the learned bot with time to think its best ideas through.
+func NewThinker(nets *Nets, worlds int, seed uint64) *Search {
+	b := NewSearch(Default(), worlds, seed)
+	b.Net, b.Trust, b.Keep = NewLearned(nets), 60, 6
+	return b
+}
+
+// Options lists what a decision comes down to, the best guess first.
+func (b *Search) Options(v game.View) []Option {
+	if b.Net != nil {
+		return b.Net.Candidates(v)
+	}
+	return b.Rules.Candidates(v)
+}
+
+// Unrated is the score of an option that the network was never asked about.
+var Unrated = math.NaN()
 
 // Eval is a candidate with what the simulations say about it, seen from the
 // seat to act.
 type Eval struct {
 	Action game.Action
-	Rule   float64 // the rule-based bot's score
+	Guess  float64 // the option's score before the simulations
 	N      int     // deals played out
-	Value  float64 // levels, smoothed by points
+	Value  float64 // levels, smoothed by points, with the network's opinion
 	Swing  float64 // levels
 	Win    float64 // chance that my side wins the round
 	Points float64 // expected peasant points
@@ -80,7 +101,7 @@ func (b *Search) Act(v game.View) game.Action {
 			return playing(p)
 		}
 	}
-	opts := b.Rules.Candidates(v)
+	opts := b.Options(v)
 	if len(opts) > b.Keep {
 		opts = opts[:b.Keep]
 	}
@@ -88,13 +109,38 @@ func (b *Search) Act(v game.View) game.Action {
 		return opts[0].Action
 	}
 	evals := b.Eval(v, opts, true)
-	best := &evals[0]
 	for i := range evals {
-		if e := &evals[i]; e.Action == opts[0].Action && e.Behind <= b.Margin*e.SE {
+		if e := &evals[i]; b.Net == nil && e.Action == opts[0].Action && e.Behind <= b.Margin*e.SE {
 			return e.Action
 		}
 	}
-	return best.Action
+	return evals[0].Action
+}
+
+// weigh sets the value of options that were played out on the same deals. The
+// network only compares them with each other, so its opinion is moved to where
+// the simulations have them on average.
+func (b *Search) weigh(es []*Eval) {
+	shift, rated := 0.0, 0.0
+	for _, e := range es {
+		e.Value = mean(e.vals[:e.N])
+		if b.trust(e) > 0 {
+			shift += e.Value - e.Guess
+			rated++
+		}
+	}
+	for _, e := range es {
+		if t, n := b.trust(e), float64(e.N); t > 0 {
+			e.Value = (n*e.Value + t*(e.Guess+shift/rated)) / (n + t)
+		}
+	}
+}
+
+func (b *Search) trust(e *Eval) float64 {
+	if b.Net == nil || math.IsNaN(e.Guess) {
+		return 0
+	}
+	return b.Trust
 }
 
 // Eval plays the options out and returns them best first. With halving, weak
@@ -102,7 +148,7 @@ func (b *Search) Act(v game.View) game.Action {
 func (b *Search) Eval(v game.View, opts []Option, halving bool) []Eval {
 	evals := make([]Eval, len(opts))
 	for i, o := range opts {
-		evals[i] = Eval{Action: o.Action, Rule: o.Score, vals: make([]float64, b.Worlds)}
+		evals[i] = Eval{Action: o.Action, Guess: o.Score, vals: make([]float64, b.Worlds)}
 	}
 	prior := NewPrior(v, &b.Rules.W)
 	live := make([]*Eval, len(evals))
@@ -121,9 +167,7 @@ func (b *Search) Eval(v game.View, opts []Option, halving bool) []Eval {
 		}
 		b.stage(v, live, &prior, done, to)
 		done = to
-		for _, e := range live {
-			e.Value = mean(e.vals[:e.N])
-		}
+		b.weigh(live)
 		slices.SortStableFunc(live, func(x, y *Eval) int {
 			if x.Value > y.Value {
 				return -1
@@ -152,6 +196,10 @@ func (b *Search) Eval(v game.View, opts []Option, halving bool) []Eval {
 		e.Behind = sum / n
 		if n > 1 {
 			e.SE = math.Sqrt(max(sq/n-e.Behind*e.Behind, 0) / (n - 1))
+		}
+		if b.Net != nil && e.N == best.N {
+			e.Behind = best.Value - e.Value
+			e.SE *= n / (n + b.trust(e))
 		}
 	}
 	// Options that got further come first, then by value.

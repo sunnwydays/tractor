@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"ffl/internal/bot"
 	"ffl/internal/game"
@@ -86,7 +87,13 @@ func (t *table) whatIf(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := t.advise(&st.before, &st.act, num(r, "worlds", 60, 8, 400))
+	a := t.advise(t.thinker(num(r, "worlds", 60, 8, 400)), &st.before, &st.act)
+	bots := slices.Clone(t.bots)
+	for i, b := range bots { // on instinct, or every option would take seconds
+		if s, ok := b.(*bot.Search); ok && s.Net != nil {
+			bots[i] = s.Net
+		}
+	}
 	out := []branch{}
 	for k, o := range a.Options {
 		act, err := o.Action.action()
@@ -96,7 +103,7 @@ func (t *table) whatIf(r *http.Request) (any, error) {
 		s := st.before
 		s.Do(&act)
 		for s.Phase != game.Done {
-			next := t.bots[s.ToAct].Act(s.View(s.ToAct))
+			next := bots[s.ToAct].Act(s.View(s.ToAct))
 			s.Do(&next)
 		}
 		out = append(out, branch{o, s.Result.Points, s.Result.LandlordWon, k == a.Chosen})

@@ -271,7 +271,7 @@ export function play(root) {
     const s = sheet(`<h2>New match</h2><div class="dim">You against bots, on your house rules. Win by defending A as landlord.</div>
       <form><div class="form">
       <label for="p">Players</label><select id="p"><option>7</option><option>8</option><option>9</option></select>
-      <label for="b">Opponents</label><select id="b"><option value="characters">Characters, each with a style of their own</option><option value="greedy">Simple</option><option value="rules">Strong</option><option value="learned">Self-taught, the strongest style</option><option value="search20">Calculating (they simulate every move, slower)</option></select>
+      <label for="b">Opponents</label><select id="b"><option value="characters">Characters, each with a style of their own</option><option value="greedy">Simple</option><option value="rules">Strong</option><option value="search20">Calculating: they simulate every move</option><option value="learned">Self-taught: a neural network</option><option value="think160">Self-taught and calculating, the toughest</option></select>
       <label for="l">Starting level</label><select id="l">${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(r => `<option value="${r}">${rankName(r)}</option>`).join('')}</select>
       <label for="s">Seed</label><input id="s" inputmode="numeric" pattern="[0-9]*" placeholder="random; the same seed deals the same cards">
       </div><div class="meet"></div><div class="acts"></div></form>`);

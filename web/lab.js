@@ -12,7 +12,8 @@ function finding(f, scale) {
   const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
   row.dataset.id = f.title;
   row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
-  if (!/search/.test(f.with + f.without)) row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
+  // The bots that simulate take too long to try here.
+  if (!/search|think/.test(f.with + f.without)) row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
   return row;
 }
 
@@ -50,7 +51,7 @@ export function playbook(root, query) {
 // What a side of an experiment can play, apart from the characters.
 const CHEATS = [{ spec: 'told', name: 'A spy', style: 'who is told the friends', about: 'Plays the tuned rules, but knows from the start who is on which side.' },
   { spec: 'allseeing', name: 'A cheat', style: 'who sees every hand', about: 'Plays the tuned rules, but looks at everybody’s cards.' }];
-const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search)/.test(spec) ? spec : 'rules:' + spec);
+const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search|think)/.test(spec) ? spec : 'rules:' + spec);
 
 export function lab(root, query) {
   const page = el(`<div class="doc"><h1>Lab</h1><p>Change how someone plays, replay the same deals, and see what it is worth in levels per round.</p>

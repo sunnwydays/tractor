@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"math"
 	"math/rand/v2"
 	"testing"
 
@@ -122,11 +123,14 @@ func BenchmarkLearnedRound(b *testing.B) {
 	benchRound(b, NewLearned(NewNets(96, 32, r, game.Deal, game.Bury, game.CallPhase, game.PlayPhase)))
 }
 
-// The search bot must play legal rounds, the same way for the same seed.
+// The bots that simulate must play legal rounds, the same way for the same seed.
 func TestSearchIsLegalAndRepeatable(t *testing.T) {
 	play := func(n int, seed uint64) *game.Result {
 		s := game.NewRound(game.MustConfig(n), seed, nil, 0, 0)
 		b := NewSearch(Default(), 6, seed)
+		if seed%2 == 1 {
+			b = NewThinker(Trained(), 6, seed)
+		}
 		for s.Phase != game.Done {
 			a := b.Act(s.View(s.ToAct))
 			if err := s.Apply(&a); err != nil {
@@ -143,5 +147,25 @@ func TestSearchIsLegalAndRepeatable(t *testing.T) {
 				t.Fatalf("%d points, then %d", a.Points, b.Points)
 			}
 		})
+	}
+}
+
+// The network's opinion counts like more deals, and an option it wasn't asked
+// about is neither helped nor hurt by that.
+func TestNetworkHasASay(t *testing.T) {
+	b := NewThinker(&Nets{}, 60, 1)
+	option := func(sim, guess float64) *Eval {
+		e := &Eval{Guess: guess, N: 60}
+		for range e.N {
+			e.vals = append(e.vals, sim)
+		}
+		return e
+	}
+	liked, disliked, unasked := option(-1, 0.3), option(-0.9, -0.3), option(-0.9, Unrated)
+	b.weigh([]*Eval{liked, disliked, unasked})
+	for _, x := range []struct{ got, want float64 }{{liked.Value, -0.825}, {disliked.Value, -1.075}, {unasked.Value, -0.9}} {
+		if math.Abs(x.got-x.want) > 1e-9 {
+			t.Fatalf("worth %.3f, want %.3f", x.got, x.want)
+		}
 	}
 }

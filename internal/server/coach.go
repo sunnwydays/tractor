@@ -41,21 +41,26 @@ func (t *table) coach(r *http.Request) (any, error) {
 	if t.human < 0 || t.s.Phase == game.Done || int(t.s.ToAct) != t.human {
 		return nil, fmt.Errorf("nothing to decide right now")
 	}
-	return t.advise(t.s, nil, num(r, "worlds", 120, 8, 1000)), nil
+	return t.advise(t.thinker(num(r, "worlds", 120, 8, 1000)), t.s, nil), nil
 }
 
-// advise rates the options in a state from the seat to act, adding the action
-// that was really taken if it isn't among them.
-func (t *table) advise(s *game.State, taken *game.Action, worlds int) *advice {
-	v := s.View(s.ToAct)
-	b := bot.NewSearch(bot.Default(), worlds, t.seed+uint64(len(t.steps)))
+// thinker is the mind behind the coach: the strongest bot, on every core.
+func (t *table) thinker(worlds int) *bot.Search {
+	b := bot.NewThinker(bot.Trained(), worlds, t.seed+uint64(len(t.steps)))
 	b.Workers = workers()
-	opts := b.Rules.Candidates(v)
+	return b
+}
+
+// advise lets a bot rate the options in a state for the seat to act, adding the
+// action that was really taken if it isn't among them.
+func (t *table) advise(b *bot.Search, s *game.State, taken *game.Action) *advice {
+	v := s.View(s.ToAct)
+	opts := b.Options(v)
 	if len(opts) > 10 {
 		opts = opts[:10]
 	}
 	if taken != nil && !slices.ContainsFunc(opts, func(o bot.Option) bool { return o.Action == *taken }) {
-		opts = append(opts, bot.Option{Action: *taken})
+		opts = append(opts, bot.Option{Action: *taken, Score: bot.Unrated})
 	}
 	out := &advice{Phase: s.Phase.String(), Chosen: -1, Safe: []int{}, Unseen: []int{}, Friend: []float64{}}
 	for i, e := range b.Eval(v, opts, false) {
@@ -185,7 +190,7 @@ func (t *table) review(r *http.Request) (any, error) {
 	if int(st.before.ToAct) != t.human {
 		return nil, fmt.Errorf("that wasn't your decision")
 	}
-	a := t.advise(&st.before, &st.act, num(r, "worlds", 120, 8, 1000))
+	a := t.advise(t.thinker(num(r, "worlds", 120, 8, 1000)), &st.before, &st.act)
 	c := a.Options[a.Chosen]
 	switch {
 	case c.Behind < 0.05 || c.Behind < 2*c.SE:
