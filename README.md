@@ -2,7 +2,7 @@
 
 A tool to play, watch and analyze our house version of Finding Friends (找朋友), a Tractor / Shengji variant with 3 decks and 7–9 players.
 
-Play a match against bots with a coach that rates your options, watch rounds with every hand open, and test strategy ideas on thousands of replayed deals.
+Play a match against nine characters with a coach that rates your options, solve positions, watch rounds with every hand and every mind open, and test strategy ideas on thousands of replayed deals. One of the characters is a neural network that taught itself, and it is the strongest player so far.
 
 ```
 go run ./cmd/ff serve -open
@@ -12,10 +12,13 @@ This needs Go 1.23+ and nothing else. It opens http://127.0.0.1:8377, which only
 
 | Page | What it is for |
 |---|---|
-| Play | A full match on the house rules. The coach shows your win chance, rates each option, counts cards and guesses who the friends are. After a round it reviews your mistakes. |
-| Watch | Step through a round trick by trick, with the landlord team's win chance over time. |
-| Lab | Change how someone plays and see what it is worth on the same deals. Also the strategy league and rule balance. |
-| Playbook | Strategy ideas, each with its measured effect. |
+| Play | A full match on the house rules against characters with a style each. You choose who sits where. The coach is the strongest bot, the network with time to think. It shows your win chance, rates each option, counts cards and guesses who the friends are, with the clues behind each guess. Switch it off and you see the Playbook's advice for your role instead. After a round it reviews your mistakes and shows what the network would have made of your cards. |
+| Train | Positions with a clear answer: find the best play or the hidden friend, or decide whether to show your called card or keep it. You and the positions have ratings, as in chess. |
+| Watch | Step through a round trick by trick, with the landlord team's win chance over time. Minds shows who suspects whom. What if changes any decision and plays the round out again. |
+| Matches | Thousands of whole matches from level 3 to A: who wins, how long it takes, and what a level is worth. House rules can be changed. |
+| Town | 200 people who copy whoever does well. See which style takes over, and which ones can break in. |
+| Lab | Change how someone plays and see what it is worth on the same deals. Also a strategy league in which everybody plays every hand once, how the network learned, and rule balance. |
+| Playbook | All of it in short on four cards to print for a real table, then what the lab found, and strategy ideas with their measured effect at 7, 8 and 9 players. |
 
 - Rules: [game_rules.md](game_rules.md)
 - Goals and roadmap: [plans/project-brief.md](plans/project-brief.md)
@@ -45,13 +48,35 @@ Both reports overwrite the committed file unless you pass `--out`.
 
 | Command | What it does |
 |---|---|
-| `go run ./cmd/ff serve` | The app. `-port` changes the port. |
+| `go run ./cmd/ff serve` | The app. `-port` changes the port, `-files web` serves the pages from the folder so that edits show at once. |
 | `go run ./cmd/ff compare -scope landlord rules:CallLen=3` | Plays the same deals with and without a change and prints the difference in levels per round. `-scope` is `seat`, `landlord`, `friend` or `peasant`. |
 | `go run ./cmd/ff tune -time 4m` | Improves the weights by self-play and prints them. |
-| `go run ./cmd/ff report` | Measures everything on the Lab and Playbook pages. `-only findings` (or `versus`, `league`, `balance`) redoes one part. |
+| `go run ./cmd/ff learn -out DIR` | Teaches the networks by self-play. See [internal/bot/nets/README.txt](internal/bot/nets/README.txt). |
+| `go run ./cmd/ff tells` | Fits what gives a hidden friend away. |
+| `go run ./cmd/ff habits rules learned` | Lists what strategies do differently. |
+| `go run ./cmd/ff match learned` | Plays whole matches with one such player among the tuned rules. |
+| `go run ./cmd/ff evolve rules learned greedy` | A town in the terminal. |
+| `go run ./cmd/ff puzzles` | Looks for new positions for the Train page. |
+| `go run ./cmd/ff report` | Measures everything on the Lab, Playbook and Town pages. `-only findings` redoes one part, `-h` lists them. |
 | `go test ./...` | Runs the Go tests. |
 
-Strategies are written as `greedy` (the old simple bot), `rules` (the tuned bot), `rules:Weight=value,...` (the tuned bot with changes) or `search40` (deals 40 possible worlds per move and plays them out). The weights are described in [internal/bot/weights.go](internal/bot/weights.go).
+A strategy is written like this:
+
+| Strategy | Who it is |
+|---|---|
+| `greedy` | The old simple bot |
+| `rules` | The tuned bot |
+| `rules:Weight=value,...` | The tuned bot with changes. [internal/bot/weights.go](internal/bot/weights.go) describes the weights. |
+| `count` | The tuned bot, but it shows a called card only once the landlord's side leads by enough for the number of players. `count50` waits for 50 points instead. |
+| `count:Cash=50` | `count` that also cashes lone aces first. These two habits are most of what the network does better. |
+| `join40` | The tuned bot, but it shows a called card once the landlord's side wins at least half of 40 possible deals. |
+| `search40` | The tuned bot, but it plays its options out on 40 possible deals before every move. |
+| `learned` | The network. `learned:call+bury` uses it for some decisions only. |
+| `think40` | The network, but it plays its best ideas out on 40 possible deals before every move. |
+| `learned@friend` | The network while its card is called, and the tuned bot otherwise. `@landlord` and `@peasant` work too, with any strategy. |
+| `told`, `allseeing` | They cheat: they know the friends, or every hand. |
+
+The characters are in [internal/lab/characters.go](internal/lab/characters.go).
 
 "Levels per round" is the levels a side gains, or minus the levels the other side gains. A peasant win without levels counts as half a level, because they take over the deal.
 
@@ -93,8 +118,9 @@ The report commands always use the defaults. To compare variants, call `stats.ro
 | Folder | Contents |
 |---|---|
 | `internal/game/` | The Go engine, what each player may know, and random deals that fit it |
-| `internal/bot/` | The bots: `Greedy`, the weighted `Rules`, and `Search` |
-| `internal/lab/` | Paired experiments, tuning, the league and the playbook's ideas |
+| `internal/bot/` | The bots: `Greedy`, the weighted `Rules`, `Search`, and `Learned` with its networks |
+| `internal/learn/` | Self-play training for the networks |
+| `internal/lab/` | Paired experiments, tuning, matches, the town, puzzles and the studies behind the Playbook |
 | `internal/server/`, `web/` | The app |
 | `cmd/ff/` | The command line |
 | `tools/` | Trace exporter for the Go tests |
