@@ -14,6 +14,7 @@ function route() {
   const page = pages[name] ? name : 'play';
   if (leave) leave();
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + page));
+  document.querySelector('nav .on').scrollIntoView({ block: 'nearest', inline: 'nearest' }); // on a narrow screen the links scroll
   const root = document.getElementById('page');
   root.replaceChildren();
   root.scrollTop = 0;
