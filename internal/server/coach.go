@@ -21,6 +21,7 @@ type option struct {
 	Behind float64    `json:"behind"` // levels lost against the best option
 	SE     float64    `json:"se"`
 	N      int        `json:"n"`
+	Shows  bool       `json:"shows"` // makes the player a friend
 }
 
 type advice struct {
@@ -67,7 +68,7 @@ func (t *table) advise(b *bot.Search, s *game.State, taken *game.Action) *advice
 		if taken != nil && e.Action == *taken {
 			out.Chosen = i
 		}
-		out.Options = append(out.Options, option{toJSON(&e.Action), note(v, &e.Action), e.Win, e.Swing, e.Points, e.Behind, e.SE, e.N})
+		out.Options = append(out.Options, option{toJSON(&e.Action), note(v, &e.Action), e.Win, e.Swing, e.Points, e.Behind, e.SE, e.N, shows(v, &e.Action)})
 	}
 	out.Win, out.Points = out.Options[0].Win, out.Options[0].Points
 	un := v.Unseen()
@@ -91,6 +92,11 @@ func (t *table) advise(b *bot.Search, s *game.State, taken *game.Action) *advice
 		}
 	}
 	return out
+}
+
+// shows reports whether an action turns the player into a friend.
+func shows(v game.View, a *game.Action) bool {
+	return a.Kind == game.PlayCards && v.Friends()>>v.Seat&1 == 0 && bot.Shows(v, &a.Play)
 }
 
 // note says in a few words what an action does.
@@ -146,11 +152,8 @@ func note(v game.View, a *game.Action) string {
 				add("gives %d to seat %d", pts, holder+1)
 			}
 		}
-		for i, c := range v.Calls() {
-			if v.Slot(i) < 0 && !v.IsLandlord() && slices.Contains(p.Cards(), c.Card) {
-				add("shows you as a friend")
-				break
-			}
+		if shows(v, a) {
+			add("shows you as a friend")
 		}
 		left := *h
 		for _, c := range p.Cards() {

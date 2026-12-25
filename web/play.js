@@ -1,5 +1,5 @@
 import {
-  api, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, NAMES, pct, pointsOf, rankName, reasons, report, seal, seatName,
+  api, balance, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, leadOf, NAMES, pct, pointsOf, rankName, reasons, report, seal, seatName,
   signed, sleep, sorted, SUITS, toast, trumpLine,
 } from './table.js';
 import { hideTip, hover } from './charts.js';
@@ -74,7 +74,7 @@ export function play(root) {
   }
 
   const chosen = () => [...picked].map(k => +k.split(':')[0]);
-  const calledMine = () => st.calls.some((c, i) => st.slots[i] < 0 && st.hand.includes(c.card));
+  const calledMine = () => st.landlord !== 0 && !st.friends.includes(0) && st.calls.some((c, i) => st.slots[i] < 0 && st.hand.includes(c.card));
 
   function button(text, go, main, off) {
     const b = el(`<button class="${main ? 'main' : ''}">${text}</button>`);
@@ -140,6 +140,14 @@ export function play(root) {
     const sure = a.friend[0] ?? 0;
     const side = !st.rank ? '' : sure === 1 || st.landlord === 0 ? ' (landlord team)' : sure ? `. ${pct(sure)} that you become a friend` : ' (peasants)';
     const out = [el(`<div><div class="chance"><b class="num">${pct(a.win)}</b><span class="dim">chance your side wins${side}</span></div><div class="meter"><i style="width:${a.win * 100}%"></i></div></div>`)];
+    if (a.phase === 'play' && calledMine() && sure === 1) out.push(el(`<div class="balance">Nobody else can still play the card that you hold. You are on ${name(st.landlord)}'s team, so show it when that helps.</div>`));
+    else if (a.phase === 'play' && calledMine() && sure) {
+      const box = balance(st), show = a.options.find(o => o.shows), keep = a.options.find(o => !o.shows), gain = show && keep ? keep.behind - show.behind : 0;
+      const say = !show ? (leadOf(st) >= 50 ? 'It can’t be shown in this trick.' : '') : !keep ? 'This time you have no other choice.'
+        : Math.abs(gain) < Math.max(0.05, 2 * (gain > 0 ? keep : show).se) ? 'Played out, both are about as good right now.' : `Played out, ${gain > 0 ? 'showing' : 'keeping'} it now is worth ${Math.abs(gain).toFixed(2)} levels more.`;
+      if (say) box.append(el(`<div class="dim">${say}</div>`));
+      out.push(box);
+    }
     const list = el('<div></div>');
     a.options.slice(0, 6).forEach((o, i) => list.append(optionRow(o, i, a, () => {
       if (busy || a !== advice) return;

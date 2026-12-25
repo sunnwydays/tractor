@@ -120,6 +120,17 @@ export function drawFelt(felt, st, o) {
 // Points that will count for the peasants unless a hidden friend holds them.
 export const loosePoints = st => st.points.reduce((s, p, i) => s + (i === st.landlord || st.friends.includes(i) ? 0 : p), 0);
 
+// leadOf is how many points more the landlord's side has taken than everybody
+// else, for a player who could still join them and leaves out their own.
+export const leadOf = st => st.points.reduce((s, p, i) => s + (i === st.landlord || st.friends.includes(i) || st.slots.includes(i) ? p : i ? -p : 0), 0);
+
+// balance shows that lead on a scale. From 50 on it pays to join the landlord.
+export function balance(st) {
+  const lead = leadOf(st), at = x => ((Math.max(-100, Math.min(150, x)) + 100) / 250) * 100;
+  return el(`<div class="balance"><div class="track num" aria-hidden="true"><i style="width:${at(50)}%"></i><b style="left:${at(lead)}%"></b><small style="left:${at(0)}%">0</small><small style="left:${at(50)}%">50</small></div>
+    <div>${lead > 0 ? `The landlord’s side leads by <b class="num">${lead}</b> points.` : lead ? `The peasants lead by <b class="num">${-lead}</b> points.` : 'Neither side leads.'} Rule of thumb: ${lead >= 50 ? 'from 50 on, show your card and join them.' : 'keep your card until the landlord’s side leads by 50.'}</div></div>`);
+}
+
 export function trumpLine(st) {
   if (!st.rank) return '';
   const target = st.cfg.rows[3];

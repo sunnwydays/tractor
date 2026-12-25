@@ -113,6 +113,11 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .chance b { font: 600 34px/1 var(--serif); }
 .meter { height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; margin: 8px 0 12px; }
 .meter i { display: block; height: 100%; background: var(--gold); transition: width .3s; }
+.balance { background: #ffffff08; border-radius: 8px; padding: 12px 12px 10px; margin: 0 0 12px; font-size: 13.5px; line-height: 1.4; }
+.balance .track { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ll) 70%, transparent); margin-bottom: 24px; }
+.balance .track i { position: absolute; inset: 0 auto 0 0; border-radius: 3px 0 0 3px; background: color-mix(in srgb, var(--pe) 60%, #1f2725); border-right: 2px solid var(--panel); }
+.balance .track b { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px var(--panel); translate: -50% -50%; }
+.balance .track small { position: absolute; top: 9px; translate: -50% 0; font-size: 12px; color: var(--dim); }
 .opt { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 7px 4px; align-items: center; }
 .opt:hover:not(:disabled) { background: #ffffff0a; }
 .opt .v { text-align: right; font-variant-numeric: tabular-nums; }
