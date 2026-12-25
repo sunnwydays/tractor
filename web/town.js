@@ -1,4 +1,4 @@
-import { api, el, pct, signed, toast } from './table.js';
+import { api, el, pct, report, signed, toast } from './table.js';
 import { areas, bar, hideTip, hover, INK, lean, lines, WHO } from './charts.js';
 
 const PEOPLE = 200, COLS = 20, DAYS = 60;
@@ -218,7 +218,7 @@ export function town(root) {
     first.append(...styles.map(s => el(`<option value="${s.name}">${full(s)}</option>`)));
     first.value = 'Mei';
     reset();
-    return fetch('data/report.json').then(r => r.json()).then(r => { if (alive && r.fields) drawDoors(r.fields); });
+    return report().then(r => { if (alive && r.fields) drawDoors(r.fields); });
   }).catch(e => toast(e.message));
   return () => { alive = false; hideTip(); if (src) src.close(); };
 }

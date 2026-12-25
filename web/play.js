@@ -1,8 +1,9 @@
 import {
-  api, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, NAMES, pct, pointsOf, rankName, reasons, seal, seatName,
+  api, callText, card, cardHTML, cardRow, cast, counter, drawFelt, el, NAMES, pct, pointsOf, rankName, reasons, report, seal, seatName,
   signed, sleep, sorted, SUITS, toast, trumpLine,
 } from './table.js';
 import { hideTip, hover } from './charts.js';
+import { leaves } from './pocket.js';
 
 const save = (k, v) => localStorage.setItem('ff.' + k, JSON.stringify(v));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('ff.' + k)) ?? d; } catch { return d; } };
@@ -10,6 +11,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('ff.' + k)
 let st = null; // the last reply; kept across pages
 let logs = [];
 let who = {}; // the characters by name
+let found = null; // what the lab measured, for the card shown while the coach is off
 
 export function play(root) {
   let alive = true, busy = false, picked = new Set(), advice = null, asked = 0;
@@ -21,6 +23,7 @@ export function play(root) {
   const name = p => seatName(p, 0);
   const fix = t => t.replace(/seat (\d)/g, (_, k) => name(k - 1));
   cast().then(c => { who = c; }).catch(e => toast(e.message));
+  if (!found) report().then(r => { found = r; if (alive && !coach) drawSide(); }).catch(() => {});
 
   // --- drawing ---------------------------------------------------------------
 
@@ -71,6 +74,7 @@ export function play(root) {
   }
 
   const chosen = () => [...picked].map(k => +k.split(':')[0]);
+  const calledMine = () => st.calls.some((c, i) => st.slots[i] < 0 && st.hand.includes(c.card));
 
   function button(text, go, main, off) {
     const b = el(`<button class="${main ? 'main' : ''}">${text}</button>`);
@@ -84,8 +88,7 @@ export function play(root) {
     const say = t => bar.append(el(`<span class="say">${t}</span>`));
     if (!st || busy) return;
     if (st.rank) {
-      const calledMine = st.calls.some((c, i) => st.slots[i] < 0 && st.hand.includes(c.card));
-      const role = st.landlord === 0 ? '<span class="badge">庄</span> Landlord' : st.friends.includes(0) ? '<span class="badge friend">友</span> Friend' : calledMine ? 'You hold a called card' + (coach && advice?.friend.length ? `, ${pct(advice.friend[0])} to be the friend` : '') : 'Peasant';
+      const role = st.landlord === 0 ? '<span class="badge">庄</span> Landlord' : st.friends.includes(0) ? '<span class="badge friend">友</span> Friend' : calledMine() ? 'You hold a called card' + (coach && advice?.friend.length ? `, ${pct(advice.friend[0])} to be the friend` : '') : 'Peasant';
       bar.append(el(`<span class="say me">${role} · level ${rankName(st.levels[0])}${st.points[0] ? ` · ${st.points[0]} points` : ''}</span>`));
     }
     if (st.phase === 'deal') {
@@ -117,7 +120,10 @@ export function play(root) {
     if (coach) {
       if (advice) box.append(...rated(advice));
       else box.append(el(`<div class="dim">${st.phase === 'done' ? 'The round is over. Review it to see where levels were won or lost.' : busy ? 'Waiting for your turn' : 'Playing out possible deals…'}</div>`));
-    } else box.append(el('<div class="dim">Turn it on to see your options rated.</div>'));
+    } else {
+      box.append(el('<div class="dim">Turn it on to see your options rated. Without it, this is what the Playbook says for your seat.</div>'));
+      if (found) box.append(leaves(found)[!st.rank ? 3 : st.landlord === 0 ? 0 : st.friends.includes(0) || calledMine() ? 1 : 2]);
+    }
     side.append(box);
     if (st.rank) side.append(counter(st, advice?.unseen));
     const log = el('<section><h3>This round</h3><div class="log"></div></section>');

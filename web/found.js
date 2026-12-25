@@ -7,6 +7,7 @@ export function found(r, people) {
   const out = [];
   const fact = (title, text, ...pictures) => {
     const s = el(`<section class="fact"><div><h2>${title}</h2>${text.map(t => `<p>${t}</p>`).join('')}</div><div class="pic"></div></section>`);
+    s.dataset.id = title;
     s.querySelector('.pic').append(...pictures);
     out.push(s);
   };

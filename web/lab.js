@@ -1,15 +1,16 @@
-import { api, el, pct, signed, toast } from './table.js';
+import { api, el, pct, report, signed, toast } from './table.js';
 import { dot, hideTip, INK, lines, range } from './charts.js';
 import { found } from './found.js';
+import { evidence, pocket } from './pocket.js';
 
 const WHO = { seat: 'one player', landlord: 'the landlord', friend: 'the friends', peasant: 'the peasants' };
-const report = () => fetch('data/report.json').then(r => r.json());
 const effect = f => `${signed(f.diff)} <span class="dim">± ${f.ci.toFixed(2)}</span>`;
 const verdict = f => (Math.abs(f.diff) <= f.ci ? 'no clear effect' : f.diff > 0 ? 'helps' : 'hurts');
 
 function finding(f, scale) {
   const tip = `<b>${signed(f.diff, 3)} levels a round</b> (95% interval ± ${f.ci.toFixed(3)})<br>${WHO[f.scope]} wins ${pct(f.winFrom)} → ${pct(f.winTo)}<br>${f.n.toLocaleString('en')} deals, each played both ways`;
   const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
+  row.dataset.id = f.title;
   row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
   if (!/search/.test(f.with + f.without)) row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
   return row;
@@ -24,12 +25,12 @@ function learning(curve) {
       ticks: curve.map((p, i) => ({ at: i, text: Math.round(p.minutes) + ' min' })).filter((_, i) => i % Math.ceil(curve.length / 12) === 0), tip: at => say(curve[at] ?? start) })];
 }
 
-export function playbook(root) {
+export function playbook(root, query) {
   const page = el(`<div class="doc"><h1>Playbook</h1><p>What replaying the same deals many thousands of times says about playing well. Everything is measured among bots, so take it as good odds and not as a law about your friends.</p><div class="facts"></div><div class="body"></div></div>`);
   root.append(page);
   Promise.all([report(), api('characters')]).then(([r, people]) => {
     const body = page.querySelector('.body');
-    page.querySelector('.facts').append(...found(r, people));
+    page.querySelector('.facts').append(pocket(r), ...found(r, people));
     if (!r.findings) { body.textContent = 'No results yet. Run: ff report'; return; }
     const scale = range(r.findings.map(f => ({ mean: f.diff, ci: f.ci })));
     const best = r.findings.filter(f => Math.abs(f.diff) > f.ci);
@@ -41,6 +42,7 @@ export function playbook(root) {
       r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => t.querySelector('tbody').append(finding(f, scale)));
       body.append(t);
     }
+    if (query.get('see')) evidence(query.get('see'));
   }).catch(e => toast(e.message));
   return hideTip;
 }

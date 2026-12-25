@@ -5,6 +5,8 @@ export const seatName = (p, human) => (p === 0 && human < 0 ? 'Sun' : NAMES[p]);
 let people;
 // cast tells who is who when everybody plays a style of their own.
 export const cast = () => (people ??= api('characters').then(l => Object.fromEntries(l.map(c => [c.name, c]))));
+// report is everything the lab has measured.
+export const report = () => fetch('data/report.json').then(r => r.json());
 export const SUITS = ['♠', '♥', '♣', '♦'];
 export const TRUMP = 4;
 
