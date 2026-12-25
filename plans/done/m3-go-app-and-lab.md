@@ -12,6 +12,16 @@ Replaces the Python/FastAPI tech notes in `project-brief.md` for everything from
 ## Done
 - `internal/game`: cards, trump order, play rules, round state, scoring.
 - `tools/export_traces.py` + `TestParity`: replays Python rounds in Go and compares every legality verdict, trick and score.
+- Step 1 (`internal/bot`): `View`, hidden-hand sampler, `Greedy` port, weighted `Rules` bot, `Search` bot.
+- Step 2 (`internal/lab`, `cmd/ff`): paired experiments, league, weight tuning, 17 measured ideas, rule balance.
+- Step 3 (`internal/server`, `web`): Play with coach and review, Watch, Lab, Playbook.
+
+What came out differently from the plan:
+- The win-chance timeline is judged from the landlord's seat, since with all hands visible the outcome is nearly fixed.
+- Only the 7-player table was tuned. 8 and 9 players use the same weights.
+- Not measured: which rank to call beyond "aces and kings", when exactly to go solo, and saving trumps for the last trick on its own.
+- The first tuning gains came from the calls: two different cards, alive, in the shortest suit. Later passes gave under 0.02 levels and partly failed on fresh seeds, so tuning stopped there.
+- Building the bots exposed a rule bug in both engines: a throw of a tractor plus a triple could leave a follower with no legal play.
 
 ## Step 1: bots (`internal/bot`)
 - Add a `View` (state + seat, unexported state field) so a bot can't read hidden cards. Test it: reshuffling hidden cards must not change a bot's move.
