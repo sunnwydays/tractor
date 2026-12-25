@@ -20,4 +20,5 @@ Rules: `game_rules.md` (lines marked `[?]` are open, don't treat them as settled
 ## Gotchas
 - `go run ./cmd/ff serve -files web` shows page edits without a rebuild.
 - In one shell, run Node before `go build`: the first Node process after a build hangs on exit.
+- All pages share `web/style.css`, and short class names (`.go`, `.track`) occur on several of them. Start a rule for one page with that page's class, as in `.learn .go`.
 - The app listens on 127.0.0.1 only, so a phone can't open it.
