@@ -24,15 +24,17 @@ type option struct {
 }
 
 type advice struct {
-	Phase   string    `json:"phase"`
-	Options []option  `json:"options"`
-	Win     float64   `json:"win"`
-	Points  float64   `json:"points"`
-	Friend  []float64 `json:"friend"`  // chance each seat is on the landlord team
-	Unseen  []int     `json:"unseen"`  // hidden copies by card type
-	Safe    []int     `json:"safe"`    // my off-suit cards nobody can beat in the suit
-	Chosen  int       `json:"chosen"`  // index of the action really taken, in reviews
-	Verdict string    `json:"verdict"` // in reviews
+	Phase   string       `json:"phase"`
+	Options []option     `json:"options"`
+	Win     float64      `json:"win"`
+	Points  float64      `json:"points"`
+	Friend  []float64    `json:"friend"` // chance each seat is on the landlord team
+	Tells   []game.Tells `json:"tells"`  // what speaks for it, by seat
+	Weights []tellInfo   `json:"weights"`
+	Unseen  []int        `json:"unseen"`  // hidden copies by card type
+	Safe    []int        `json:"safe"`    // my off-suit cards nobody can beat in the suit
+	Chosen  int          `json:"chosen"`  // index of the action really taken, in reviews
+	Verdict string       `json:"verdict"` // in reviews
 }
 
 func (t *table) coach(r *http.Request) (any, error) {
@@ -69,6 +71,7 @@ func (t *table) advise(s *game.State, taken *game.Action, worlds int) *advice {
 	}
 	if s.Phase == game.PlayPhase {
 		out.Friend = bot.Suspicion(v, &b.Rules.W)
+		out.Tells, out.Weights = append(out.Tells, s.Tells[:s.Cfg.Players]...), tellWeights()
 		x := v.Ctx()
 		for g := 0; g < 4; g++ {
 			for o := x.NLev[g] - 1; o >= 0; o-- {

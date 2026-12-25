@@ -20,8 +20,10 @@ type table struct {
 	cfg      *game.Config
 	seed     uint64
 	round    int
-	human    int // seat, -1 = watching
-	strategy lab.Strategy
+	human    int  // seat, -1 = watching
+	auto     bool // the bots play the human's seat too, in a changed round
+	name     string
+	who      []lab.Strategy // by seat; the human's is only used in changed rounds
 	bots     []bot.Bot
 	levels   []int
 	eligible uint16
@@ -143,18 +145,86 @@ func describe(before, after *game.State, a *game.Action) event {
 
 // --- the match -----------------------------------------------------------------
 
-func (t *table) deal() any {
-	n := t.cfg.Players
-	t.bots = nil
-	for i := 0; i < n; i++ {
-		t.bots = append(t.bots, t.strategy.Make(t.seed*1000+uint64(t.round*16+i)))
-		if s, ok := t.bots[i].(*bot.Search); ok {
+// seating reads who sits where: one strategy for everybody, or "characters", in
+// the order the page names the seats.
+func seating(spec string, players int) ([]lab.Strategy, error) {
+	var out []lab.Strategy
+	for i := 0; i < players; i++ {
+		one := spec
+		if spec == "characters" {
+			one = lab.Characters[(i+len(lab.Characters)-1)%len(lab.Characters)].Spec
+		}
+		s, err := lab.Parse(one)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// fresh returns this round from the start, with bots that remember nothing.
+func (t *table) fresh() (*game.State, []bot.Bot) {
+	var bots []bot.Bot
+	for i, s := range t.who {
+		b := s.Make(t.seed*1000 + uint64(t.round*16+i))
+		if s, ok := b.(*bot.Search); ok {
 			s.Workers = workers()
 		}
+		bots = append(bots, b)
 	}
+	return game.NewRound(t.cfg, t.seed+uint64(t.round)*1_000_003, t.levels, t.eligible, t.round%t.cfg.Players), bots
+}
+
+func (t *table) deal() any {
 	t.steps = nil
-	t.s = game.NewRound(t.cfg, t.seed+uint64(t.round)*1_000_003, t.levels, t.eligible, t.round%n)
+	t.s, t.bots = t.fresh()
 	return t.reply(t.run())
+}
+
+// side is how a round went for one seat.
+type side struct {
+	Role   string  `json:"role"`
+	Points int     `json:"points"`
+	Held   bool    `json:"held"`   // the landlord team won
+	Levels float64 `json:"levels"` // won or, below zero, lost to the other side
+}
+
+func sideOf(s *game.State, seat int) side {
+	role := "peasant"
+	if int(s.Landlord) == seat {
+		role = "landlord"
+	} else if s.Result.OnTeam(seat) {
+		role = "friend"
+	}
+	return side{role, s.Result.Points, s.Result.LandlordWon, s.Result.SwingFor(seat)}
+}
+
+// duplicate plays the finished round again with the self-taught bot in the
+// human's seat: same cards, same company.
+func (s *Server) duplicate(w http.ResponseWriter, r *http.Request) {
+	var st *game.State
+	var bots []bot.Bot
+	var you side
+	seat := 0
+	if !s.with(w, r, func(t *table) error {
+		if t.s.Phase != game.Done || t.human < 0 {
+			return fmt.Errorf("finish a round first")
+		}
+		st, bots = t.fresh()
+		seat = t.human
+		you = sideOf(t.s, seat)
+		return nil
+	}) {
+		return
+	}
+	// The table is free again while the bots play.
+	bots[seat] = bot.NewLearned(bot.Trained())
+	for st.Phase != game.Done {
+		a := bots[st.ToAct].Act(st.View(st.ToAct))
+		st.Do(&a)
+	}
+	send(w, map[string]side{"you": you, "bot": sideOf(st, seat)})
 }
 
 func (t *table) do(a *game.Action) (event, error) {
@@ -172,7 +242,7 @@ func (t *table) do(a *game.Action) (event, error) {
 // run lets the bots act until the human has a decision or the round ends.
 func (t *table) run() []event {
 	out := []event{}
-	for t.s.Phase != game.Done && int(t.s.ToAct) != t.human {
+	for t.s.Phase != game.Done && (t.auto || int(t.s.ToAct) != t.human) {
 		a := t.bots[t.s.ToAct].Act(t.s.View(t.s.ToAct))
 		e, err := t.do(&a)
 		if err != nil {
@@ -310,7 +380,7 @@ func (t *table) reply(events []event) *reply {
 	if events == nil {
 		events = []event{}
 	}
-	r := &reply{ID: t.id, Seed: t.seed, Round: t.round + 1, Human: t.human, Bots: t.strategy.Name, Cfg: t.cfg,
+	r := &reply{ID: t.id, Seed: t.seed, Round: t.round + 1, Human: t.human, Bots: t.name, Cfg: t.cfg,
 		HandSize: t.cfg.HandSize(), Events: events, Phase: s.Phase.String(), ToAct: int(s.ToAct), Dealt: s.Dealt,
 		First: int(s.First), Eligible: seats(s.Eligible), Decl: s.Decl, Landlord: int(s.Landlord), Solo: s.Solo,
 		Calls: append([]game.Call{}, s.Calls[:s.NCalls]...), Friends: seats(s.Friends), Leader: int(s.Leader),

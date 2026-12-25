@@ -34,6 +34,7 @@ func New(static fs.FS) http.Handler {
 	m.HandleFunc("POST /api/next", s.on((*table).nextRound))
 	m.HandleFunc("GET /api/coach", s.on((*table).coach))
 	m.HandleFunc("GET /api/review", s.on((*table).review))
+	m.HandleFunc("GET /api/duplicate", s.duplicate)
 	m.HandleFunc("GET /api/replay", s.on(func(t *table, r *http.Request) (any, error) {
 		if t.s.Phase != game.Done {
 			return nil, fmt.Errorf("the round is still going")
@@ -41,7 +42,18 @@ func New(static fs.FS) http.Handler {
 		return t.replay(), nil
 	}))
 	m.HandleFunc("GET /api/chance", s.on((*table).chance))
+	m.HandleFunc("GET /api/minds", s.on((*table).minds))
+	m.HandleFunc("GET /api/whatif", s.on((*table).whatIf))
+	m.HandleFunc("POST /api/fork", s.fork)
 	m.HandleFunc("GET /api/experiment", experiment)
+	m.HandleFunc("GET /api/matches", matches)
+	m.HandleFunc("GET /api/match", match)
+	m.HandleFunc("GET /api/town", town)
+	found := puzzles(static)
+	m.HandleFunc("GET /api/puzzles", listPuzzles(found))
+	m.HandleFunc("GET /api/puzzle", puzzle(found))
+	m.HandleFunc("POST /api/puzzle", tryPuzzle(found))
+	m.HandleFunc("GET /api/characters", func(w http.ResponseWriter, r *http.Request) { send(w, lab.Characters) })
 	m.HandleFunc("GET /api/weights", func(w http.ResponseWriter, r *http.Request) {
 		d := bot.Default()
 		out := []map[string]any{}
@@ -77,24 +89,31 @@ func fail(w http.ResponseWriter, code int, err error) {
 	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
-// on finds the table of a request and locks it.
+// with finds the table of a request, locks it for f, and reports what went wrong.
+func (s *Server) with(w http.ResponseWriter, r *http.Request, f func(*table) error) bool {
+	s.mu.Lock()
+	t := s.games[r.URL.Query().Get("id")]
+	s.mu.Unlock()
+	if t == nil {
+		fail(w, http.StatusNotFound, fmt.Errorf("that game is gone; start a new one"))
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := f(t); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return false
+	}
+	return true
+}
+
+// on answers a request with what f says about its table.
 func (s *Server) on(f func(*table, *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		t := s.games[r.URL.Query().Get("id")]
-		s.mu.Unlock()
-		if t == nil {
-			fail(w, http.StatusNotFound, fmt.Errorf("that game is gone; start a new one"))
-			return
+		var out any
+		if s.with(w, r, func(t *table) (err error) { out, err = f(t, r); return }) {
+			send(w, out)
 		}
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		v, err := f(t, r)
-		if err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
-		}
-		send(w, v)
 	}
 }
 
@@ -117,7 +136,7 @@ func (s *Server) newGame(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	st, err := lab.Parse(q.Bots)
+	who, err := seating(q.Bots, q.Players)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
@@ -129,24 +148,31 @@ func (s *Server) newGame(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, fmt.Errorf("levels go from 3 to A"))
 		return
 	}
-	t := &table{id: strconv.FormatUint(rand.Uint64(), 36), cfg: cfg, seed: q.Seed, human: 0, strategy: st}
+	t := &table{id: newID(), cfg: cfg, seed: q.Seed, human: 0, name: q.Bots, who: who}
 	if q.Watch {
 		t.human = -1
 	}
 	for i := 0; i < cfg.Players; i++ {
 		t.levels = append(t.levels, max(q.Level, cfg.StartLevel))
 	}
+	s.add(t)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	send(w, t.deal())
+}
+
+func newID() string { return strconv.FormatUint(rand.Uint64(), 36) }
+
+// add keeps a table, and drops the oldest when there are too many.
+func (s *Server) add(t *table) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.games[t.id] = t
 	s.order = append(s.order, t.id)
 	if len(s.order) > maxGames {
 		delete(s.games, s.order[0])
 		s.order = s.order[1:]
 	}
-	s.mu.Unlock()
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	send(w, t.deal())
 }
 
 func workers() int { return max(1, runtime.GOMAXPROCS(0)-1) }

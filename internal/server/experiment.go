@@ -1,8 +1,6 @@
 package server
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -27,15 +25,7 @@ type progress struct {
 // experiment streams a paired comparison as server-sent events.
 func experiment(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	w.Header().Set("Content-Type", "text/event-stream")
-	flush, _ := w.(http.Flusher)
-	push := func(p progress) {
-		b, _ := json.Marshal(p)
-		fmt.Fprintf(w, "data: %s\n\n", b)
-		if flush != nil {
-			flush.Flush()
-		}
-	}
+	push := stream(w)
 	cfg, err := game.NewConfig(num(r, "players", 7, 7, 9))
 	if err != nil {
 		push(progress{Error: err.Error()})

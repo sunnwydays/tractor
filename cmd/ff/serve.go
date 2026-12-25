@@ -3,8 +3,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	iofs "io/fs"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 
@@ -16,6 +18,7 @@ func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	port := fs.Int("port", 8377, "port on this computer")
 	open := fs.Bool("open", false, "open the browser")
+	files := fs.String("files", "", "folder to serve the pages from, to see edits at once (the web folder)")
 	fs.Parse(args)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {
@@ -33,5 +36,9 @@ func serve(args []string) error {
 			exec.Command("xdg-open", url).Start()
 		}
 	}
-	return http.Serve(ln, server.New(web.Files))
+	var pages iofs.FS = web.Files
+	if *files != "" {
+		pages = os.DirFS(*files)
+	}
+	return http.Serve(ln, server.New(pages))
 }
