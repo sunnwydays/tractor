@@ -2,6 +2,7 @@ package lab
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand/v2"
 	"sync"
 
@@ -31,29 +32,22 @@ type Finding struct {
 	WinTo   float64 `json:"winTo"`
 	PtsFrom float64 `json:"ptsFrom"`
 	PtsTo   float64 `json:"ptsTo"`
+	Field   string  `json:"field"` // how everybody else plays
 }
 
 // Untuned are the hand-set weights the tuning started from.
 const Untuned = "DeclareAt=10.5,CallRank=3,CallDead=1,CallSame=0,CallLen=0.3,CallHeld=0.5,KeepTop=9,KeepPair=1.5,WillBeat=0.8,Throw=0.9,Reveal=6,RevealRace=3,DrawP=-2,DrawLL=1,MateHelp=0.6"
 
 func (p Principle) Measure(cfg *game.Config, from uint64, n int) (Finding, error) {
-	e := Experiment{Cfg: cfg, Scope: p.Scope, From: from, N: n}
-	var err error
-	for _, x := range []struct {
-		to   *Strategy
-		spec string
-	}{{&e.Field, "rules"}, {&e.Base, "rules:" + p.Without}, {&e.Variant, "rules:" + p.With}} {
-		if *x.to, err = Parse(x.spec); err != nil {
-			return Finding{}, err
-		}
-	}
-	return FindingOf(p, &e), nil
+	f, err := Compare(cfg, p.Title, p.Scope, "rules", "rules:"+p.Without, "rules:"+p.With, from, n)
+	f.Principle = p
+	return f, err
 }
 
 // FindingOf runs an experiment and sums it up.
 func FindingOf(p Principle, e *Experiment) Finding {
 	c := e.Run(context.Background(), nil)
-	return Finding{p, e.N, c.Diff.Mean(), c.Diff.CI(), c.BaseWin.Mean(), c.VarWin.Mean(), c.BasePts.Mean(), c.VarPts.Mean()}
+	return Finding{p, e.N, c.Diff.Mean(), c.Diff.CI(), c.BaseWin.Mean(), c.VarWin.Mean(), c.BasePts.Mean(), c.VarPts.Mean(), e.Field.Name}
 }
 
 // Standing is a strategy's result in the league.
@@ -174,12 +168,71 @@ func MeasureBalance(players int, single, pair int, label string, from uint64, n 
 
 func abs(x int) int { return max(x, -x) }
 
-// Report is everything the Lab and Playbook pages show.
+// Report is everything the Lab and Playbook pages show, and the table on the
+// Town page.
 type Report struct {
-	Players  int        `json:"players"`
-	Seed     uint64     `json:"seed"`
-	Findings []Finding  `json:"findings"`
-	League   []Standing `json:"league"`
-	Versus   []Finding  `json:"versus"` // strategies against each other, one seat, same deals
-	Balance  []Balance  `json:"balance"`
+	Players  int             `json:"players"`
+	Seed     uint64          `json:"seed"`
+	Findings []Finding       `json:"findings"`
+	League   []Standing      `json:"league"`
+	Versus   []Finding       `json:"versus"` // strategies against each other on the same deals
+	Balance  []Balance       `json:"balance"`
+	Tells    *TellStudy      `json:"tells"`
+	Showing  []Showing       `json:"showing"`
+	Calling  []Finding       `json:"calling"` // the network's friend calls, by what the holders believe
+	Knowing  []Finding       `json:"knowing"` // what information is worth
+	Habits   *HabitStudy     `json:"habits"`
+	Solo     []Solo          `json:"solo"`
+	Fields   *Fields         `json:"fields"`
+	Champs   []Champ         `json:"champs"`
+	AtJ      []Champ         `json:"atJ"`   // one who won't volunteer at J, and six regulars
+	Curve    json.RawMessage `json:"curve"` // how the networks got better, from "ff learn"
+}
+
+// Champ is how often a character wins whole matches at a table of characters.
+type Champ struct {
+	Name string `json:"name"`
+	Win  Effect `json:"win"`
+	N    int    `json:"n"`
+}
+
+// Champions plays matches between the characters given, one per seat.
+func Champions(cfg *game.Config, who []Character, from uint64, n int) ([]Champ, error) {
+	var table []Strategy
+	for _, c := range who {
+		s, err := Parse(c.Spec)
+		if err != nil {
+			return nil, err
+		}
+		table = append(table, s)
+	}
+	m := PlayMatches(context.Background(), cfg, table, from, n, nil)
+	out := []Champ{}
+	for i, c := range who {
+		k := float64(m.Wins[i]) // wins are ones, everything else zeros
+		out = append(out, Champ{c.Name, Stat{float64(m.N), k, k}.Effect(), m.N})
+	}
+	return out, nil
+}
+
+// HabitStudy says what strategies do differently.
+type HabitStudy struct {
+	Who  []string `json:"who"`
+	Rows []Habit  `json:"rows"`
+}
+
+// Compare measures one strategy against another in a field, all three as Parse
+// reads them.
+func Compare(cfg *game.Config, title string, scope Scope, field, base, variant string, from uint64, n int) (Finding, error) {
+	e := Experiment{Cfg: cfg, Scope: scope, From: from, N: n}
+	for _, x := range []struct {
+		to   *Strategy
+		spec string
+	}{{&e.Field, field}, {&e.Base, base}, {&e.Variant, variant}} {
+		var err error
+		if *x.to, err = Parse(x.spec); err != nil {
+			return Finding{}, err
+		}
+	}
+	return FindingOf(Principle{Title: title, Scope: scope, Without: base, With: variant}, &e), nil
 }
