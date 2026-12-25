@@ -294,7 +294,11 @@ func LegalFollow(p *Play, h *Hand, l *Lead, x *Ctx, splitTriples bool) bool {
 	if l.G[0].W == 1 {
 		return true
 	}
-	return matchProfile(HandOf(p.Cards()...), l, x, true).ge(matchProfile(*h, l, x, splitTriples))
+	// The cards may show the structure with triples split into pairs or, as the
+	// requirement counts them, kept whole.
+	played, need := HandOf(p.Cards()...), matchProfile(*h, l, x, splitTriples)
+	return matchProfile(played, l, x, true).ge(need) ||
+		!splitTriples && matchProfile(played, l, x, false).ge(need)
 }
 
 // PlayKey is the strength of a play against the lead: -1 if it can't win, else

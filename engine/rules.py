@@ -323,6 +323,14 @@ def _ge(a, b) -> bool:
     return a[0] >= b[0] and a[1] >= b[1] and a[2] >= b[2]
 
 
+def _meets(played, lead: Lead, ctx: TrumpContext, split: bool, required) -> bool:
+    """The played cards show the required structure, with their triples split into
+    pairs or (as the requirement counts them) kept whole."""
+    if required == (0, 0, 0) or _ge(_profile(played, lead, ctx, True), required):
+        return True
+    return not split and _ge(_profile(played, lead, ctx, False), required)
+
+
 def is_legal_follow(
     cards, hand, lead: Lead, ctx: TrumpContext, *, split_triples=False
 ) -> bool:
@@ -345,7 +353,7 @@ def is_legal_follow(
     if played_in != n:
         return False
     required = _requirement(suit_held, lead, ctx, split_triples)
-    return required == (0, 0, 0) or _ge(_profile(played, lead, ctx, True), required)
+    return _meets(played, lead, ctx, split_triples, required)
 
 
 def _count_multisets(counts, r: int) -> int:
@@ -502,7 +510,7 @@ def _in_suit_structured(hc: Counter, n: int, lead: Lead, ctx: TrumpContext, spli
     order = ctx.order
 
     def legal(cand):
-        return required == (0, 0, 0) or _ge(_profile(Counter(cand), lead, ctx, True), required)
+        return _meets(Counter(cand), lead, ctx, split, required)
 
     cands = set()
     for core in _cores(hc, lead, ctx, split):
@@ -542,7 +550,7 @@ def _in_suit_options(hs, n: int, lead: Lead, ctx: TrumpContext, split: bool, cap
     found = _multisets(types, hc, n)
     if required == (0, 0, 0):
         return found
-    return [ms for ms in found if _ge(_profile(Counter(ms), lead, ctx, True), required)]
+    return [ms for ms in found if _meets(Counter(ms), lead, ctx, split, required)]
 
 
 def follow_options(

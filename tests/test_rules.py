@@ -584,3 +584,12 @@ def test_throw_result_is_part_of_the_throw():
             assert not (Counter(res) - Counter(cards))
             groups = decompose(cards, ctx)
             assert res == cards or res in {g.cards for g in groups}
+
+
+def test_triple_answers_a_throw_of_tractor_and_triple():
+    """The triple is owed to the led triple, so it must not count as broken into a pair."""
+    lead, hand = "9C 9C 10C 10C AC AC AC", "4C 5C 6C 7C 7C 7C 8C JC QC"
+    assert legal("4C 5C 6C 7C 7C 7C 8C", hand, lead)
+    assert not legal("4C 5C 6C 7C 7C 8C JC", hand, lead)
+    small = options(hand, lead, cap=1)
+    assert small and set(small) <= set(options(hand, lead))
