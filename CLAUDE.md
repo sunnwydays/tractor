@@ -12,6 +12,8 @@ Rules: `game_rules.md` (lines marked `[?]` are open, don't treat them as settled
 - Bots decide from a `game.View` only, never from the full state. `told` and `allseeing` are the deliberate exceptions.
 - Go standard library only. Plain JS and CSS, no build step, no packages.
 - Numbers on the pages are measured. After changing a bot, redo the parts it affects with `ff report -only <part>`; don't edit the results by hand.
+- The Learn page only plays `web/data/learn.json`. After a change to the rule bot, its weights, the report or `internal/tutor`, run `go run ./cmd/ff lessons` (a test fails otherwise).
+- Reasons on the Learn page come from the bot's own score: a sentence states a `claim`, and tests check it over 600 rounds. Never write one that the score doesn't bear out. `web/learn.js` knows no Shengji, so that Guandan can use it.
 - Compare strategies on the same deals (`ff compare`), and rotate seats when ranking several. Random seats once ranked them wrongly by pure noise.
 - Look: a dark card room with a deep green table, crisp cards and small gold and red accents.
 

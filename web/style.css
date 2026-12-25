@@ -351,3 +351,64 @@ svg.dots { width: 100%; min-width: 180px; display: block; }
   .leaf h3 { font-size: 12pt; min-height: 0; margin-bottom: 1.5mm; } .leaf .pip { font-size: 19pt; } .leaf .foot { right: 4mm; bottom: 3mm; }
   .leaf button { font-size: 9.5pt; padding: 1.1mm 0; } .leaf small { font-size: 7.5pt; }
 }
+
+/* learn */
+.learn { grid-template-columns: minmax(0, 1fr) 380px; }
+.learn .felt { --rx: 43%; --ry: 40%; --sx: 15%; --sy: 22%; min-height: 360px; border-radius: 150px; container-type: size; }
+.learn .seat { left: calc(50% + var(--x) * var(--rx)); top: calc(50% + var(--y) * var(--ry)); width: auto; cursor: pointer; transform: translate(-50%, -44px); }
+.learn .seat.west { transform: translate(-63px, -44px); } .learn .seat.east { transform: translate(calc(-100% + 63px), -44px); }
+.learn .pod { display: grid; align-content: center; width: 126px; min-height: 44px; margin: 0 auto; padding: 4px 6px 5px; line-height: 1.35; }
+.west .pod { margin-left: 0; } .east .pod { margin-right: 0; } .learn .seat:hover .pod { border-color: var(--gold); }
+.learn .pod .sub:empty { display: none; } .pod .sub span + span::before { content: " · "; }
+.learn .pod .badge span { font: 600 11px/1 "Segoe UI", system-ui, sans-serif; }
+.rear { display: block; flex: none; width: var(--cw); height: calc(var(--cw) * 1.42); border-radius: calc(var(--cw) * .12); background: repeating-linear-gradient(45deg, #7d2b22 0 3px, #6a231b 3px 6px); border: 1.5px solid #e9dfc8; box-shadow: 0 1px 2px #0008; }
+.fan { display: flex; justify-content: center; margin-top: 5px; --cw: 17px; } .fan .rear + .rear { margin-left: -13px; }
+.fan.face { --cw: clamp(26px, 3cqw, 36px); }
+.fan .card + .card { margin-left: calc(var(--cw) * -.58); } .fan .card.gap { margin-left: calc(var(--cw) * -.4); } .fan .card.twin + .card { margin-left: calc(var(--cw) * -.84); }
+.fan .card .r { left: 6%; font-size: calc(var(--cw) * .44); letter-spacing: -.1em; } .fan .card .s { left: 7%; top: 36%; font-size: calc(var(--cw) * .36); } .fan .card:not(.joker) .m, .fan .joker .r { display: none; }
+.fan .joker .m { inset: 7% auto auto 5%; font-size: calc(var(--cw) * .42); }
+.fan .twin span { visibility: hidden; }
+.fan .card.up { translate: 0 -8px; box-shadow: 0 0 0 2px var(--gold); } .card.no { filter: brightness(.6); }
+@keyframes flip { from { transform: rotateY(88deg); } } .fan.turned > * { animation: flip .2s ease-out; }
+.learn .spot { left: calc(50% + var(--x) * var(--sx)); top: calc(50% + var(--y) * var(--sy)); --dx: calc(var(--x) * 90px); --dy: calc(var(--y) * 60px); --cw: clamp(34px, 4cqw, 46px); } .learn .spot.many { --cw: 34px; }
+.learn .mid { width: 210px; top: 50%; } .learn .mid .big { font-size: 25px; } .learn .calls { margin-top: 3px; line-height: 1.35; }
+.goal { width: 130px; margin: 0 auto; } .goal .meter { margin: 4px 0 0; }
+.pile { --cw: 46px; } .pile > span { display: flex; justify-content: center; } .pile .rear + .rear { margin-left: calc(var(--cw) * -.94); }
+.pile.small { --cw: 12px; display: flex; gap: 7px; justify-content: center; align-items: center; margin-top: 4px; } .pile.small .calls { margin: 0; }
+.row.bare { --cw: 30px; justify-content: center; margin-top: 8px; }
+.status { display: none; }
+.tell { max-width: 860px; width: 100%; margin: 0 auto; }
+.parts { display: flex; gap: 14px; align-items: center; color: var(--gold); font-family: var(--serif); } .parts b { min-width: 106px; font-weight: 600; }
+.track { display: flex; gap: 3px; flex: 1; } .track button { flex: 1; min-width: 0; padding: 9px 0; border: 0; border-radius: 0; background: linear-gradient(#ffffff1c, #ffffff1c) center / 100% 4px no-repeat; }
+.track button:hover { background-image: linear-gradient(#ffffff55, #ffffff55); } .track i { display: block; height: 4px; background: var(--gold); border-radius: 2px; }
+.learn p.line { font: 21px/1.4 var(--serif); margin: 4px 0 2px; min-height: 2.8em; text-wrap: pretty; }
+.chit { background: var(--card); color: var(--card-ink); border-radius: 4px; padding: 0 .28em; font: 700 .86em/1.32 var(--serif); white-space: nowrap; box-shadow: inset 0 0 0 1px #0002; } .chit.red { color: var(--card-red); }
+.learn .bar { justify-content: space-between; max-width: 860px; width: 100%; margin: 0 auto; } .go, .more { display: flex; gap: 9px; align-items: center; } .go .main { min-width: 104px; }
+.ask[aria-pressed=true], .all[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+.fans { display: none; }
+.learn .side p { margin: 0 0 8px; } .learn .side h4 { margin: 14px 0 4px; font-weight: 400; color: var(--dim); font-size: 14px; } .why .row.bare { justify-content: flex-start; margin: 6px 0 8px; }
+.leaf.rule { padding: 13px 16px 12px; margin: 0; font-size: 14.5px; } .leaf.rule:hover { transform: none; } .leaf.rule.new { box-shadow: 0 0 0 2px var(--gold), 0 2px 6px #0009; }
+.side .leaf.rule h3 { min-height: 0; margin-bottom: 6px; } .leaf.rule p { margin: 0; } .leaf.rule .badge { margin-left: auto; } .leaf.rule small { display: inline; font-size: 14px; }
+.leaf.rule.fresh { animation: drop .3s ease-out; --dy: 10px; } .leaf .chit { background: #fff; box-shadow: inset 0 0 0 1px #0003; } .leaf .sred { color: var(--card-red); }
+.onward { color: var(--gold); } .onward + .onward { margin-top: -12px; } .why { scroll-margin: 14px 0 74px; }
+.dots { display: flex; gap: 7px; margin: 2px 0 12px; } .dots button { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1.5px solid var(--dim); background: none; } .dots .right { background: var(--good); border-color: var(--good); } .dots .wrong { background: var(--red); border-color: var(--red); } .dots .on { outline: 2px solid var(--gold); outline-offset: 2px; }
+.picks { display: grid; gap: 6px; margin: 10px 0 12px; } .picks button { text-align: left; } .picks button:disabled { opacity: .6; } .picks .right:disabled { opacity: 1; border-color: var(--good); color: var(--good); } .picks .right::after { content: " ✓"; } .picks .wrong:disabled { opacity: 1; border-color: var(--red); color: #ef8274; }
+.odds ol { margin: 0 0 12px; padding-left: 20px; } .odds li { margin-bottom: 6px; } .odds li::marker { color: var(--dim); }
+.idea { border-left: 2px solid var(--gold); padding: 1px 0 1px 12px; margin-top: 12px; } .idea b { display: block; font-family: var(--serif); font-size: 16px; }
+@media (max-width: 980px) {
+  .learn { grid-template-columns: 1fr; padding-bottom: 58px; } .learn .stage { padding-bottom: 16px; } .learn .felt { flex: none; height: 500px; }
+  .go { position: fixed; inset: auto 0 0; z-index: 6; padding: 9px 12px; background: var(--ink); border-top: 1px solid var(--line); } .go .main { flex: 1; }
+}
+@media (max-width: 760px) { /* no room at the seats: open hands go under the table */
+  .learn .felt { height: 400px; } .learn .seat .fan { display: none; }
+  .fans { display: grid; gap: 8px; } .fans:empty { display: none; } .fans .line { container-type: inline-size; } .fans b { font-size: 13px; } .fans .fan { justify-content: flex-start; margin: 10px 0 0; } .fans .fan.face { --cw: min(40px, calc(100cqw / var(--room))); }
+}
+@media (max-width: 560px) { /* nor in the middle */
+  .learn .felt { --rx: 36%; --ry: 40%; --sx: 20%; --sy: 19%; height: 350px; min-height: 0; border-radius: 80px; border-width: 6px; }
+  .learn .seat, .learn .seat.west, .learn .seat.east { transform: translate(-50%, -50%); } .learn .pod { width: 84px; font-size: 12.5px; padding: 3px 4px 4px; } .learn .pod .badge span { display: none; }
+  .pod .sub span { display: block; } .pod .sub span + span::before { content: none; }
+  .learn .felt .mid { top: 43%; } .learn .felt .pile { --cw: 34px; } .learn .felt .mid.on { display: none; } .status:has(.on) { display: block; } .status .mid { position: static; transform: none; width: auto; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 0 14px; }
+  .status .big { font-size: 19px; } .status .calls { grid-column: 1; } .status .goal { grid-area: 1 / 2 / 3; text-align: right; } .status .goal .calls { margin: 0; } .status .pile { justify-content: flex-end; grid-column: 2; }
+  .learn p.line { font-size: 19px; } .learn .bar { min-height: 0; } .more { flex: 1; } .more > * { padding: 7px 10px; font-size: 14px; } .more button { flex: auto; } .more button span { display: none; } .more button::first-letter { text-transform: uppercase; }
+  .learn .spot:has(.card + .card + .card) { --cw: 30px; }
+}
