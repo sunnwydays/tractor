@@ -1,0 +1,121 @@
+import { el, pct, signed } from './table.js';
+import { bars, diverge, dots, INK, lines } from './charts.js';
+
+// found is the first part of the Playbook: what the studies in the report say,
+// one fact with one picture each.
+export function found(r, people) {
+  const out = [];
+  const fact = (title, text, ...pictures) => {
+    const s = el(`<section class="fact"><div><h2>${title}</h2>${text.map(t => `<p>${t}</p>`).join('')}</div><div class="pic"></div></section>`);
+    s.querySelector('.pic').append(...pictures);
+    out.push(s);
+  };
+  const cap = text => el(`<div class="dim cap">${text}</div>`);
+  const plus = v => signed(v, 2), size = v => Math.abs(v).toFixed(2);
+  const style = name => { const c = people.find(x => x.name === name); return c ? `${name} ${c.style}` : name; };
+
+  if (r.fields) {
+    const f = r.fields, rows = f.who.map((name, k) => ({ name, ...f.gain[0][k] })).filter((_, k) => k).sort((a, b) => b.mean - a.mean), best = rows[0], k = f.who.indexOf(best.name);
+    const tables = f.gain.filter((row, t) => t !== k && row.every((g, i) => i === k || i === t || g.mean < row[k].mean) && row[k].mean > row[k].ci).length;
+    const champ = r.champs?.find(c => c.name === best.name), fair = r.champs && 1 / r.champs.length;
+    const safe = f.gain[k].every((g, i) => i === k || g.mean < g.ci), rival = r.versus?.find(v => v.without === 'learned' && v.with === 'search40');
+    fact(`The best player so far: ${best.name}`, [
+      `${style(best.name)} is a neural network. It chooses among the moves the tuned rules suggest, and taught itself when to overrule them by playing the options out. One of them at a table of regulars gains <b>${size(best.mean)}</b> levels a round${rival && Math.abs(rival.diff) <= rival.ci ? ', as much as somebody who first tries out every move on 40 possible deals' : ''}.${champ && fair ? ` Among ${r.champs.length} different characters it wins <b>${pct(champ.win.mean)}</b> of whole matches, where an equal share is ${pct(fair)}.` : ''}`,
+      `It is also the best answer at <b>${tables} of ${f.who.length - 1}</b> other tables, whatever style the rest of the table plays${safe ? ', and nobody else does better at a table full of them' : ''}. <a href="#town">Watch it take over a town</a>`,
+    ], diverge(rows.map(x => ({ name: style(x.name), value: x.mean, ci: x.ci, tip: `<b>${style(x.name)}</b>, ${plus(x.mean)} ± ${x.ci.toFixed(2)} levels a round<br>${people.find(p => p.name === x.name)?.about ?? ''}` })), { label: 'What one player gains by style', show: plus, left: 170 }), cap(`Levels a round for one player who switches to this style, when everybody else plays like ${style(f.who[0])}`));
+  }
+
+  const holds = r.tells?.holders.filter(h => h.hidden && h.n > 500) ?? [];
+  if (holds.length) {
+    const worst = holds.reduce((a, b) => (b.fills < a.fills ? b : a));
+    fact('A called card is no promise', [
+      `The moment your card is called you feel like a friend. But with one copy in your hand and ${worst.hidden === 1 ? 'one more' : 'two more'} hidden, the call ends up yours only <b>${pct(worst.fills)}</b> of the time.`,
+      'So count the copies before you give the landlord your tens and kings.',
+    ], bars(holds.sort((a, b) => a.fills - b.fills).map(h => ({ name: `You hold ${h.have}`, note: `${h.hidden} more hidden`, value: h.fills, tip: `Out of ${h.n.toLocaleString('en')} times, the call went to the holder ${pct(h.fills)}` })), { label: 'How often a holder becomes the friend', show: v => pct(v), top: 1, left: 130 }), cap('How often you end up as the friend'));
+  }
+
+  if (r.showing) {
+    const [hide, wait, rush] = r.showing, lo = Math.min(...r.showing.flatMap(s => [s.own.mean - s.own.ci, s.team.mean - s.team.ci])) - 0.03, hi = Math.max(...r.showing.flatMap(s => [s.own.mean + s.own.ci, s.team.mean + s.team.ci])) + 0.03;
+    const t = el('<table class="show"><thead><tr><th>Your called card</th><th class="r">You become the friend</th><th>Levels a round</th></tr></thead><tbody></tbody></table>');
+    r.showing.forEach(s => {
+      const row = el(`<tr><td><b>${s.name}</b></td><td class="r">${pct(s.friend)}</td><td></td></tr>`);
+      row.lastChild.append(dots([{ ...s.own, color: INK.text, name: 'You' }, { ...s.team, color: INK.gold, name: "The landlord's team" }], [lo, hi]));
+      t.lastChild.append(row);
+    });
+    fact('The friend’s dilemma', [
+      `Playing your called card at the first chance makes you the friend ${pct(rush.friend)} of the time instead of ${pct(wait.friend)}. That is worth <b>${plus(rush.own.mean)}</b> levels a round to you, and costs the landlord's team <b>${size(rush.team.mean)}</b>.`,
+      `Hiding is the worst choice for yourself: <b>${plus(hide.own.mean)}</b>.`,
+    ], t, cap('<i class="key you"></i> you <i class="key gold"></i> the landlord’s team, both against waiting for a good moment'));
+  }
+
+  if (r.tells) {
+    const CLUES = { ledTrump: ['Leads trumps', 1], passed: ['Follows the called suit with another card', 1], fed: ['Gives 10 points to the landlord’s side', 10], tookOther: ['Takes a trick from somebody unknown', 1], took: ['Takes a trick from the landlord’s side', 1],
+      starved: ['Gives the landlord’s side no points', 1], fedOther: ['Gives 10 points to somebody unknown', 10], ledOther: ['Leads an off suit nobody called', 1], ledCalled: ['Leads the called suit, but not the card', 1] };
+    const rows = r.tells.tells.map(t => ({ name: CLUES[t.name][0], value: t.weight * CLUES[t.name][1], ci: t.ci * CLUES[t.name][1] })).sort((a, b) => b.value - a.value);
+    rows.forEach(x => { x.tip = `<b>${x.name}</b><br>the odds of being a hidden friend change by ×${Math.exp(x.value).toFixed(2)} (95% interval ×${Math.exp(x.value - x.ci).toFixed(2)} to ×${Math.exp(x.value + x.ci).toFixed(2)})`; });
+    fact('What gives a hidden friend away', [
+      `Every clue shifts the odds a little. Put together, the first suspect is a friend <b>${pct(r.tells.read.right)}</b> of the time, against ${pct(r.tells.flat.right)} for a blind guess.`,
+      'The clearest sign works the other way round: whoever leads an off suit is probably a peasant. <a href="#train">Practise on real positions</a>',
+    ], diverge(rows, { label: 'How much each clue changes the odds of being a friend', show: v => '×' + Math.exp(v).toFixed(2), left: 290, colors: [INK.red, INK.blue] }), cap('<i class="key red"></i> more likely a friend <i class="key blue"></i> less likely'));
+  }
+
+  if (r.calling) {
+    const [trust, doubt] = r.calling;
+    fact('The call that fools everybody', [
+      'Nobody taught the network this one. Its favourite call is the 1st ace and the <i>2nd</i> king. Now everyone with a king thinks they may be a friend and helps, though most of them never become one.',
+      `It gains <b>${plus(trust.diff)}</b> levels a round while people trust their card. Once they know the odds it is worth ${Math.abs(doubt.diff) <= doubt.ci ? 'nothing' : plus(doubt.diff)}, and landlords win ${pct(doubt.winFrom)} instead of ${pct(trust.winFrom)}.`,
+    ], diverge(r.calling.map(f => ({ name: f.title.replace('When holders', 'Holders'), value: f.diff, ci: f.ci, tip: `${plus(f.diff)} ± ${f.ci.toFixed(2)} levels a round for the landlord's team<br>wins ${pct(f.winFrom)} → ${pct(f.winTo)}` })), { label: 'What the network’s calls are worth', show: plus, left: 290, whole: true }), cap('Levels a round for the landlord, with the network’s calls instead of the usual two 1st copies'));
+  }
+
+  if (r.solo) {
+    const last = r.solo.at(-1), first = r.solo[0].trumps, one = Math.round(1 / last.share);
+    const point = (s, v) => ({ at: s.trumps - first, v });
+    fact('Don’t go solo', [
+      `Winning alone counts double, but it hardly ever works. ${last.gain.mean + last.gain.ci < 0 ? 'Even with' : 'It takes'} <b>${last.trumps} or more trumps</b>${last.gain.mean + last.gain.ci < 0 ? '' : ' to break even'}, which happens to one landlord in ${one}: you win ${pct(last.alone)} alone and ${pct(last.called)} with friends.`,
+      `With an ordinary hand it costs about <b>${size(r.solo.find(s => s.trumps === 12)?.gain.mean ?? r.solo[0].gain.mean)}</b> levels a round.`,
+    ], lines([{ name: 'With friends', color: INK.gold, end: 'With friends', points: r.solo.map(s => point(s, s.called)) }, { name: 'Alone', color: INK.red, end: 'Alone', points: r.solo.map(s => point(s, s.alone)) }], {
+      label: 'How often the landlord wins by trumps in hand', width: 640, height: 250, right: 96, count: r.solo.length,
+      ticks: r.solo.filter((s, i) => i % 2 === 0 || s === last).map(s => ({ at: s.trumps - first, text: s === last ? s.trumps + '+' : s === r.solo[0] ? '≤' + s.trumps : s.trumps })).filter((t, i, a) => i === a.length - 1 || a.at(-1).at - t.at > 1),
+      tip: at => { const s = r.solo[at]; return `<b>${s.trumps}${s === last ? ' or more' : s === r.solo[0] ? ' or fewer' : ''} trumps</b>, ${pct(s.share)} of the hands<br>with friends ${pct(s.called)}, alone ${pct(s.alone)}<br>going solo: ${plus(s.gain.mean)} ± ${s.gain.ci.toFixed(2)} levels`; },
+    }), cap('How often the landlord wins, by trumps in hand after the bury'));
+  }
+
+  if (r.atJ) {
+    const [one, ...rest] = r.atJ, equal = 1 / r.atJ.length, others = rest.reduce((a, c) => a + c.win.mean, 0) / rest.length, big = one.win.mean - one.win.ci > equal, exact = v => (v * 100).toFixed(1) + '%';
+    if (big) fact('At J, let others go first', [
+      `A landlord who loses at J falls back to the start, and the friends lose half their levels. Somebody who declares at J only when nobody else will, and otherwise plays like everyone, wins <b>${exact(one.win.mean)}</b> of whole matches instead of ${exact(equal)}.`,
+    ], bars([{ name: 'Waits at J', value: one.win.mean, tip: `${exact(one.win.mean)} ± ${(one.win.ci * 100).toFixed(1)} of ${one.n.toLocaleString('en')} matches` }, { name: 'The six others', value: others, on: false, tip: `${exact(others)} each` }], { label: 'Matches won by waiting at J', show: exact, top: 0.2, left: 130, mark: { at: equal, text: 'equal share' } }), cap('Share of whole matches won'));
+  }
+
+  if (r.knowing) {
+    // The one who sees every hand also tries every move, so the one who only does
+    // that belongs in between.
+    const rows = [...r.knowing], think = r.versus?.find(f => f.with === 'search40');
+    if (think) rows.splice(-1, 0, { ...think, title: 'Try every move on 40 possible deals' });
+    const memory = rows[0], all = rows.at(-1);
+    fact('What you can’t see is most of the game', [
+      `Remembering every card is worth only <b>${size(memory.diff)}</b> levels a round to the tuned player, and being told who the friends are changes next to nothing.`,
+      `${think ? `Trying out every move on possible deals is worth <b>${size(think.diff)}</b>. ` : ''}Doing that with all hands open is worth <b>${size(all.diff)}</b>, so guess who holds what before you guess who is on whose side.`,
+    ], bars(rows.map(f => ({ name: f.title, value: Math.max(0, f.diff), shown: f.diff, tip: `${signed(f.diff, 3)} ± ${f.ci.toFixed(3)} levels a round<br>wins ${pct(f.winFrom)} → ${pct(f.winTo)}` })), { label: 'What information is worth in levels a round', show: (v, x) => plus(x ? x.shown : v), left: 290 }), cap('Levels a round for one player'));
+  }
+
+  if (r.habits) {
+    const t = el('<table class="habits"><thead><tr><th></th><th class="r">Tuned rules</th><th class="r">Network</th></tr></thead><tbody></tbody></table>');
+    const show = (h, k) => (h.unit === '%' ? Math.round(h.mean[k]) + '%' : h.mean[k].toFixed(1));
+    r.habits.rows.map(h => ({ h, d: Math.abs(h.mean[1] - h.mean[0]), ci: Math.hypot(...h.ci) })).filter(x => x.d > 2 * x.ci && x.d > (x.h.unit === '%' ? 3 : 0.08 * Math.max(...x.h.mean))).sort((a, b) => b.d / Math.max(...b.h.mean) - a.d / Math.max(...a.h.mean))
+      .forEach(({ h }) => t.lastChild.append(el(`<tr><td>${h.name}</td><td class="r dim">${show(h, 0)}</td><td class="r"><b>${show(h, 1)}</b></td></tr>`)));
+    const as = scope => r.versus?.find(f => f.scope === scope && f.with === 'learned'), lord = as('landlord'), friend = as('friend');
+    const roles = [lord && lord.diff > lord.ci ? `As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.` : '', friend && friend.diff < -friend.ci ? `As a friend it is selfish: it shows itself early, which is good for its own levels and costs the landlord’s team <b>${size(friend.diff)}</b> a round.` : ''].filter(Boolean);
+    const habit = name => r.habits.rows.find(h => h.name === name)?.mean, buried = habit('Points buried'), last = habit('Its side wins the last trick'), alone = r.versus?.find(f => f.with === 'learned:bury');
+    if (buried && last && alone && buried[1] > buried[0] + 2 && last[1] > last[0] + 5 && alone.diff < -alone.ci) {
+      fact('Only bury points you can defend', [
+        `The network buries <b>${buried[1].toFixed(1)}</b> points where the rules bury ${buried[0].toFixed(1)}. It can afford to: it keeps more trumps for the end, and its side wins the last trick <b>${Math.round(last[1])}%</b> of the time instead of ${Math.round(last[0])}%.`,
+        `Copying only the bury costs the rules <b>${size(alone.diff)}</b> levels a round. The parts of a strategy have to fit together.`,
+      ], bars([{ name: 'Network', value: last[1] / 100, tip: `Buries ${buried[1].toFixed(1)} points` }, { name: 'Tuned rules', value: last[0] / 100, on: false, tip: `Bury ${buried[0].toFixed(1)} points` }], { label: 'How often the landlord’s side wins the last trick', show: v => pct(v), top: 1, left: 130 }), cap('How often the landlord’s side wins the last trick'));
+    }
+    fact('What the network does differently', [
+      'It knows what the tuned rules would do and learned by itself when something else ends better. These are the habits it came up with.', ...(roles.length ? [roles.join(' ')] : []),
+    ], t);
+  }
+  return out;
+}

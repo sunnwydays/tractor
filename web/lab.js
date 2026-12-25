@@ -1,5 +1,6 @@
 import { api, el, pct, signed, toast } from './table.js';
-import { dot, hideTip, range } from './charts.js';
+import { dot, hideTip, INK, lines, range } from './charts.js';
+import { found } from './found.js';
 
 const WHO = { seat: 'one player', landlord: 'the landlord', friend: 'the friends', peasant: 'the peasants' };
 const report = () => fetch('data/report.json').then(r => r.json());
@@ -10,35 +11,49 @@ function finding(f, scale) {
   const tip = `<b>${signed(f.diff, 3)} levels a round</b> (95% interval ± ${f.ci.toFixed(3)})<br>${WHO[f.scope]} wins ${pct(f.winFrom)} → ${pct(f.winTo)}<br>${f.n.toLocaleString('en')} deals, each played both ways`;
   const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
   row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
+  if (!/search/.test(f.with + f.without)) row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
   return row;
 }
 
+// learning shows how the network got better the longer it played itself.
+function learning(curve) {
+  const start = { minutes: 0, decisions: 0, diff: null }, top = Math.max(...curve.map(p => p.diff + p.ci)), high = Math.ceil(top * 10) / 10;
+  const say = p => `After <b>${Math.round(p.minutes)} minutes</b> and ${(p.decisions / 1e6).toFixed(1)} million decisions<br>${signed(p.diff)} ± ${p.ci.toFixed(2)} levels a round`;
+  return [el('<h2>How the network learned</h2>'), el('<p>The tuned rules suggest the moves. The network tries several of them in the same position, plays the rounds out, and learns which ones end well. The line is what one such player gains among six who play the tuned rules.</p>'),
+    lines([{ name: 'Network', color: INK.gold, points: curve.map((p, i) => ({ at: i, v: p.diff, text: say(p) })) }], { label: 'What the network gains, by training time', width: 1060, height: 210, right: 30, low: Math.min(0, ...curve.map(p => p.diff)), high, count: curve.length, show: v => signed(v, 2),
+      ticks: curve.map((p, i) => ({ at: i, text: Math.round(p.minutes) + ' min' })).filter((_, i) => i % Math.ceil(curve.length / 12) === 0), tip: at => say(curve[at] ?? start) })];
+}
+
 export function playbook(root) {
-  const page = el(`<div class="doc"><h1>Playbook</h1><p>Each idea was tested by playing the same deals twice: once ignoring it, once following it, with everything else unchanged. The effect is in levels per round for the side that follows it.</p><div class="body"></div></div>`);
+  const page = el(`<div class="doc"><h1>Playbook</h1><p>What replaying the same deals many thousands of times says about playing well. Everything is measured among bots, so take it as good odds and not as a law about your friends.</p><div class="facts"></div><div class="body"></div></div>`);
   root.append(page);
-  report().then(r => {
+  Promise.all([report(), api('characters')]).then(([r, people]) => {
     const body = page.querySelector('.body');
+    page.querySelector('.facts').append(...found(r, people));
     if (!r.findings) { body.textContent = 'No results yet. Run: ff report'; return; }
     const scale = range(r.findings.map(f => ({ mean: f.diff, ci: f.ci })));
-    const best = [...r.findings].filter(f => Math.abs(f.diff) > f.ci).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
-    page.querySelector('p').after(el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.</p>`));
+    const best = r.findings.filter(f => Math.abs(f.diff) > f.ci);
+    body.append(el('<h2 class="big">Ideas, one by one</h2>'), el('<p>Each idea was tested by playing the same deals twice: once ignoring it, once following it, with everything else unchanged. The effect is in levels a round for the side that follows it.</p>'),
+      el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.</p>`));
     for (const g of [...new Set(r.findings.map(f => f.group))]) {
       body.append(el(`<h2>${g}</h2>`));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Idea</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
-      r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => {
-        const row = finding(f, scale);
-        row.querySelector('.go').append(el(`<a href="#lab?scope=${f.scope}&base=${encodeURIComponent(f.without)}&variant=${encodeURIComponent(f.with)}">Try it</a>`));
-        t.querySelector('tbody').append(row);
-      });
+      r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => t.querySelector('tbody').append(finding(f, scale)));
       body.append(t);
     }
   }).catch(e => toast(e.message));
   return hideTip;
 }
 
+// What a side of an experiment can play, apart from the characters.
+const CHEATS = [{ spec: 'told', name: 'A spy', style: 'who is told the friends', about: 'Plays the tuned rules, but knows from the start who is on which side.' },
+  { spec: 'allseeing', name: 'A cheat', style: 'who sees every hand', about: 'Plays the tuned rules, but looks at everybody’s cards.' }];
+const full = spec => (!spec ? 'rules' : /^(rules|learned|greedy|told|allseeing|search)/.test(spec) ? spec : 'rules:' + spec);
+
 export function lab(root, query) {
   const page = el(`<div class="doc"><h1>Lab</h1><p>Change how someone plays, replay the same deals, and see what it is worth in levels per round.</p>
     <section class="exp"><form><div class="cols"><label>Who changes <select name="scope">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label>Everyone else plays like <select name="field"></select></label>
     <label>Players <select name="players"><option>7</option><option>8</option><option>9</option></select></label>
     <label>Deals <select name="n"><option value="2000">2,000</option><option value="10000" selected>10,000</option><option value="50000">50,000</option></select></label></div>
     <div class="two"><div><h3>From</h3><div class="ch" data-k="base"></div></div><div><h3>To</h3><div class="ch" data-k="variant"></div></div></div>
@@ -46,15 +61,28 @@ export function lab(root, query) {
     <div class="body"></div></div>`);
   root.append(page);
   const form = page.querySelector('form'), live = page.querySelector('.live');
-  let weights = [], src = null;
+  let src = null;
+  const sides = {}; // what each side plays, as a function
 
-  api('weights').then(w => {
-    weights = w;
-    const init = { base: query.get('base') ?? '', variant: query.get('variant') ?? 'BuryVoid=0' };
-    if (query.get('scope')) form.scope.value = query.get('scope');
-    else form.scope.value = 'landlord';
-    for (const k in init) {
-      const box = page.querySelector(`[data-k=${k}]`);
+  Promise.all([api('weights'), api('characters')]).then(([weights, people]) => {
+    const styles = [...people.map(c => ({ spec: c.spec, name: c.name, style: c.style, about: c.about })), ...CHEATS];
+    const pick = (sel, spec) => { // adds what isn't on the list
+      if (![...sel.options].some(o => o.value === spec)) sel.add(new Option(spec, spec));
+      sel.value = spec;
+    };
+    const options = list => list.map(x => `<option value="${x.spec}">${x.name} ${x.style}</option>`).join('');
+    form.field.innerHTML = options(styles.filter(x => !CHEATS.includes(x)));
+    pick(form.field, full(query.get('field')));
+    form.scope.value = query.get('scope') ?? 'landlord';
+    for (const [k, start] of [['base', query.get('base') ?? ''], ['variant', query.get('variant') ?? 'BuryVoid=0']]) {
+      const box = page.querySelector(`[data-k=${k}]`), rows = el('<div class="rows"></div>'), none = el('<div class="dim none"></div>');
+      const style = el(`<select aria-label="Style">${options(styles)}</select>`), more = el('<button type="button">Change a weight</button>');
+      const note = () => {
+        const own = style.value.startsWith('rules');
+        more.hidden = !own;
+        none.hidden = !!rows.children.length;
+        none.textContent = own ? 'The tuned strategy, unchanged' : styles.find(x => x.spec === style.value)?.about ?? '';
+      };
       const add = (name, value) => {
         const row = el(`<div class="chg"><select aria-label="Weight">${weights.map(x => `<option>${x.name}</option>`).join('')}</select><input aria-label="Value" size="6"><button type="button" aria-label="Remove">×</button><div class="dim"></div></div>`);
         const sel = row.querySelector('select'), inp = row.querySelector('input');
@@ -63,24 +91,33 @@ export function lab(root, query) {
         sel.onchange = () => { inp.dataset.auto = '1'; doc(); };
         row.querySelector('button').onclick = () => { row.remove(); note(); };
         doc();
-        box.querySelector('.rows').append(row); note();
+        rows.append(row); note();
       };
-      const note = () => { box.querySelector('.none').hidden = !!box.querySelector('.chg'); };
-      box.append(el('<div class="rows"></div>'), el('<div class="dim none">The tuned strategy, unchanged</div>'));
-      const more = el('<button type="button">Change a weight</button>');
+      const set = spec => { // a character of the rules is a few changed weights
+        const [kind, changes] = spec.split(':');
+        rows.replaceChildren();
+        pick(style, kind === 'rules' && !styles.some(x => x.spec === spec) ? 'rules' : spec);
+        if (kind === 'rules') (changes ?? '').split(',').filter(Boolean).forEach(c => add(...c.split('=')));
+        note();
+      };
+      style.onchange = () => set(style.value);
       more.onclick = () => add('Tempo');
-      box.append(more);
-      init[k].split(',').filter(Boolean).forEach(c => add(...c.split('=')));
+      box.append(style, rows, none, more);
+      set(full(start));
+      sides[k] = () => {
+        if (!style.value.startsWith('rules')) return style.value;
+        const c = [...rows.children].map(r => r.querySelector('select').value + '=' + r.querySelector('input').value);
+        return 'rules' + (c.length ? ':' + c.join(',') : '');
+      };
     }
     if (query.get('variant') !== null) form.requestSubmit();
   }).catch(e => toast(e.message));
 
-  const spec = k => { const c = [...page.querySelectorAll(`[data-k=${k}] .chg`)].map(r => r.querySelector('select').value + '=' + r.querySelector('input').value); return 'rules' + (c.length ? ':' + c.join(',') : ''); };
-
   form.onsubmit = e => {
     e.preventDefault();
+    if (!sides.variant) return;
     if (src) src.close();
-    const q = new URLSearchParams({ scope: form.scope.value, players: form.players.value, n: form.n.value, field: 'rules', base: spec('base'), variant: spec('variant'), seed: 7000000 + Math.floor(Math.random() * 1e6) * 100 });
+    const q = new URLSearchParams({ scope: form.scope.value, players: form.players.value, n: form.n.value, field: form.field.value, base: sides.base(), variant: sides.variant(), seed: 7000000 + Math.floor(Math.random() * 1e6) * 100 });
     src = new EventSource('/api/experiment?' + q);
     const who = WHO[form.scope.value], mine = src;
     const stop = () => { mine.close(); if (src === mine) src = null; };
@@ -110,12 +147,13 @@ export function lab(root, query) {
       body.append(t);
     }
     if (r.versus) {
-      body.append(el('<h2>Head to head</h2>'), el('<p>One player switches strategy while the other seats play the tuned rules, on the same deals.</p>'));
+      body.append(el('<h2>Head to head</h2>'), el('<p>Somebody switches strategy while everyone else plays the tuned rules, on the same deals.</p>'));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Switch</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
       const scale = range(r.versus.map(f => ({ mean: f.diff, ci: f.ci })));
       r.versus.forEach(f => t.querySelector('tbody').append(finding(f, scale)));
       body.append(t);
     }
+    if (r.curve?.length > 1) body.append(...learning(r.curve));
     if (r.balance) {
       body.append(el('<h2>Are the rules fair?</h2>'), el('<p>Every seat plays the tuned rules. The fair target is the number of peasant points that would split the rounds 50/50; the house rule is 120.</p>'));
       const t = el('<div class="wide"><table><thead><tr><th>Players</th><th>Kitty on the last trick</th><th class="r">Landlord team wins</th><th class="r">Peasant points</th><th class="r">Fair target</th></tr></thead><tbody></tbody></table></div>');
