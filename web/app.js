@@ -1,8 +1,11 @@
 import { play } from './play.js';
 import { watch } from './watch.js';
+import { train } from './train.js';
+import { matches } from './matches.js';
+import { town } from './town.js';
 import { lab, playbook } from './lab.js';
 
-const pages = { play, watch, lab, playbook };
+const pages = { play, train, watch, matches, town, lab, playbook };
 let leave = null;
 
 function route() {
