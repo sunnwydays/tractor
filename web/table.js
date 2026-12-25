@@ -2,6 +2,9 @@
 
 export const NAMES = ['You', 'Mei', 'Bo', 'Lin', 'Jun', 'Ana', 'Kai', 'Ivy', 'Raj'];
 export const seatName = (p, human) => (p === 0 && human < 0 ? 'Sun' : NAMES[p]);
+let people;
+// cast tells who is who when everybody plays a style of their own.
+export const cast = () => (people ??= api('characters').then(l => Object.fromEntries(l.map(c => [c.name, c]))));
 export const SUITS = ['♠', '♥', '♣', '♦'];
 export const TRUMP = 4;
 
@@ -86,7 +89,7 @@ export function callText(call) {
 // drawFelt paints the seats, the trick and the middle of the table.
 export function drawFelt(felt, st, o) {
   const n = st.cfg.players;
-  felt.replaceChildren(...felt.querySelectorAll('.sheet')); // an open sheet stays
+  felt.replaceChildren(...felt.querySelectorAll('.sheet, .seal')); // an open sheet stays
   for (let i = 0; i < n; i++) {
     if (i === 0 && o.human === 0) continue;
     const [x, y] = place(i, n, 43, 40);
@@ -97,8 +100,9 @@ export function drawFelt(felt, st, o) {
       <div class="sub num">level ${rankName(st.levels[i])} · ${st.handN[i]} cards</div>
       ${st.points[i] ? `<div class="sub num">${st.points[i]} points</div>` : ''}
       ${voids ? `<div class="voids">out of ${voids}</div>` : ''}
-      ${o.friend && st.landlord !== i ? `<div class="susp" title="${pct(o.friend[i])} likely on the landlord's team"><i style="width:${o.friend[i] * 100}%"></i></div>` : ''}
+      ${o.friend && st.landlord !== i ? `<div class="susp"><i style="width:${o.friend[i] * 100}%"></i></div>` : ''}
     </div></div>`);
+    if (o.why) o.why(s, i);
     felt.append(s);
   }
   for (const p of o.trick) {
@@ -119,4 +123,44 @@ export function trumpLine(st) {
   const target = st.cfg.rows[3];
   return `<div class="big">${rankName(st.rank)} ${suitHTML(st.suit)}</div><div class="calls">${st.solo ? 'Going solo' : st.calls.map((c, i) => callText(c) + (st.slots[i] >= 0 ? ` → ${seatName(st.slots[i], st.human)}` : '')).join('<br>')}</div>
     <div class="calls num" title="Points won by everyone not known to be on the landlord's team">Peasants <b>${loosePoints(st)}</b> of ${target}</div>`;
+}
+
+// How a player's behaviour reads, by tell: the words for n of them.
+const TELLS = {
+  fed: n => `gave ${n} points to the landlord's side`,
+  starved: n => `kept points from the landlord's side${times(n)}`,
+  took: n => `took a trick from the landlord's side${times(n)}`,
+  fedOther: n => `gave ${n} points to somebody else`,
+  tookOther: n => `took a trick from somebody else${times(n)}`,
+  passed: n => `followed the called suit without a called card${times(n)}`,
+  ledTrump: n => `led trumps${times(n)}`,
+  ledCalled: n => `led the called suit without a called card${times(n)}`,
+  ledOther: n => `led another suit${times(n)}`,
+};
+const times = n => (n > 1 ? ` ${n} times` : '');
+
+// reasons lists what speaks for and against a seat being a hidden friend.
+export function reasons(tells, weights) {
+  const list = weights.map((w, i) => ({ text: TELLS[w.name](tells[i]), odds: w.weight * tells[i] })).filter(r => Math.abs(r.odds) > 0.09).sort((a, b) => Math.abs(b.odds) - Math.abs(a.odds));
+  return list.length ? list.map(r => `<div><b class="${r.odds > 0 ? 'for' : 'against'}">${r.odds > 0 ? '▲' : '▼'}</b> ${r.text}</div>`).join('') : '<div class="dim">Nothing they did gives them away yet.</div>';
+}
+
+// seal stamps a role on a seat for a moment: it has just come out.
+export function seal(felt, n, p, mark, kind) {
+  const [x, y] = p ? place(p, n, 43, 40) : [50, 90], e = el(`<div class="seal ${kind}" style="left:${x}%;top:${y}%">${mark}</div>`);
+  felt.append(e);
+  setTimeout(() => e.remove(), 1500);
+}
+
+// counter lists the cards the human can't see, by type.
+export function counter(st, unseen) {
+  const left = unseen ?? st.seen.map((k, c) => st.cfg.decks - k - st.hand.filter(x => x === c).length - (st.buried || []).filter(x => x === c).length);
+  const ranks = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+  let pts = 0;
+  left.forEach((k, c) => { pts += k * pointsOf(c); });
+  const cell = c => `<td class="k${left[c]} ${st.group[c] === TRUMP ? 'tr' : ''}" title="${cardName(c)}: ${left[c]} not seen">${left[c] || '·'}</td>`;
+  const trumps = left.reduce((s, k, c) => s + (st.group[c] === TRUMP ? k : 0), 0);
+  return el(`<section><h3>Cards you can't see</h3><table class="counter"><tr><th></th>${ranks.map(r => `<th>${rankName(r)}</th>`).join('')}</tr>
+    ${[0, 1, 2, 3].map(s => `<tr><th>${suitHTML(s)}</th>${ranks.map(r => cell(s * 13 + r - 2)).join('')}</tr>`).join('')}</table>
+    <div class="dim" style="font-size:13px;margin-top:6px">${trumps} trumps, ${left[53]} big and ${left[52]} small jokers, ${pts} points still hidden</div></section>`);
 }
