@@ -15,12 +15,13 @@ import (
 	"ffl/internal/bot"
 	"ffl/internal/game"
 	"ffl/internal/lab"
+	"ffl/internal/tutor"
 )
 
 func main() {
-	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "match": match, "learn": learnCmd, "tells": tells, "habits": habits, "evolve": evolve, "puzzles": puzzles}
+	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "match": match, "learn": learnCmd, "tells": tells, "habits": habits, "evolve": evolve, "puzzles": puzzles, "lessons": lessons}
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|puzzles|habits|tells|learn|tune|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|puzzles|lessons|habits|tells|learn|tune|report [flags]")
 		os.Exit(2)
 	}
 	// Playing rounds leaves a lot of garbage on a small heap. Collecting it less
@@ -306,5 +307,37 @@ func puzzles(args []string) error {
 		return err
 	}
 	fmt.Printf("%d puzzles, %d KB\n", len(ps), len(b)/1024)
+	return os.WriteFile(*out, append(b, '\n'), 0o644)
+}
+
+func lessons(args []string) error {
+	fs := flag.NewFlagSet("lessons", flag.ExitOnError)
+	seed := fs.Uint64("seed", tutor.First, "round to teach with")
+	players := fs.Int("players", 7, "7, 8 or 9")
+	out := fs.String("out", "web/data/learn.json", "file to write")
+	find := fs.Int("find", 0, "look through this many rounds for good ones instead, starting at the seed")
+	fs.Parse(args)
+	cfg, err := game.NewConfig(*players)
+	if err != nil {
+		return err
+	}
+	if *find > 0 {
+		for _, f := range tutor.Find(cfg, *seed, *find, 20) {
+			fmt.Printf("seed %-9d %4.1f marks, %d tricks, friends in %v, trumped in %v, %d points, biggest mistake %.2f levels\n", f.Seed, f.Marks, f.Tricks, f.Friends, f.Ruffs, f.Points, f.Worst)
+		}
+		return nil
+	}
+	b, err := os.ReadFile("web/data/report.json")
+	if err != nil {
+		return err
+	}
+	var r lab.Report
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	if b, err = json.Marshal(tutor.NewBook(cfg, *seed, &r)); err != nil {
+		return err
+	}
+	fmt.Printf("%d KB\n", len(b)/1024)
 	return os.WriteFile(*out, append(b, '\n'), 0o644)
 }
