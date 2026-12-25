@@ -10,7 +10,7 @@ const ASK = { play: 'What do you play?', friend: 'Who is hiding?', side: 'Show y
 // friend, or choose a side while a card of yours is called. Puzzles and player
 // have ratings, as in chess.
 export function train(root) {
-  let alive = true, list = [], p = null, answer = null, picked = new Set(), busy = false, me = load();
+  let alive = true, list = [], p = null, answer = null, picked = new Set(), busy = false, asked = 0, me = load();
   const page = el('<div class="play train"><section class="stage"><div class="felt"></div><div class="hand"></div><div class="bar"></div></section><aside class="side"></aside></div>');
   root.append(page);
   const felt = page.querySelector('.felt'), hand = page.querySelector('.hand'), bar = page.querySelector('.bar'), side = page.querySelector('.side');
@@ -25,14 +25,21 @@ export function train(root) {
     show(near[Math.floor(Math.random() * near.length)].id);
   }
 
+  // show fetches a puzzle. Until it is there, the old one takes no more answers.
   async function show(id) {
+    const mine = ++asked;
+    busy = true;
+    bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
     try {
       const x = await api('puzzle?i=' + id);
-      if (!alive) return;
+      if (!alive || mine !== asked) return;
       p = x; answer = null; picked.clear(); busy = false;
       p.state.friends = [...new Set([...p.state.friends, ...p.state.slots.filter(s => s >= 0)])]; // whoever just showed a called card is out too
       draw();
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      toast(e.message);
+      if (alive && mine === asked) { busy = false; if (p) drawBar(); }
+    }
   }
 
   // --- answers -----------------------------------------------------------------------
@@ -52,20 +59,20 @@ export function train(root) {
   async function play() {
     if (busy || answer || !picked.size) return;
     busy = true;
-    const cards = chosen(), key = c => [...c].sort((a, b) => a - b).join();
+    const mine = asked, cards = chosen(), key = c => [...c].sort((a, b) => a - b).join();
     let o = p.options.find(x => key(x.action.cards) === key(cards));
     try {
       o ??= { ...await api('puzzle?i=' + p.id, { kind: 'play', card: 0, count: 0, cards, calls: [] }), extra: true };
-    } catch (e) { toast(e.message); busy = false; return; }
+    } catch (e) { toast(e.message); if (mine === asked) busy = false; return; }
+    if (!alive || mine !== asked) return;
     busy = false;
-    if (!alive) return;
     answer = { o, good: o.behind < 0.05 };
     answer.gain = settle(answer.good ? 1 : o.behind < 0.1 ? 0.5 : 0);
     draw();
   }
 
   function choose(show) {
-    if (answer) return;
+    if (busy || answer) return;
     const o = p.options.find(x => x.shows === show);
     answer = { o, good: !o.behind };
     answer.gain = settle(answer.good ? 1 : 0);
@@ -73,7 +80,7 @@ export function train(root) {
   }
 
   function accuse(seat) {
-    if (answer || p.kind !== 'friend') return;
+    if (busy || answer || p.kind !== 'friend') return;
     answer = { seat, good: p.friends.includes(seat) };
     answer.gain = settle(answer.good ? 1 : 0);
     draw();
