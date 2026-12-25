@@ -53,4 +53,3 @@ What came out differently from the plan:
 
 ## Notes
 - Nobody willing to declare means endless redeals, so study the declare threshold separately from the other weights.
-- `reports/round_stats.md` was generated under the old alive-call default (`waste`) and says so in its header. Regenerating it takes about 3.5 minutes.
