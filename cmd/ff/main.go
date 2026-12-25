@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"time"
 
@@ -14,9 +15,9 @@ import (
 )
 
 func main() {
-	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "learn": learnCmd}
+	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "learn": learnCmd, "tells": tells, "habits": habits}
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|learn|tune|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|habits|tells|learn|tune|report [flags]")
 		os.Exit(2)
 	}
 	if err := cmds[os.Args[1]](os.Args[2:]); err != nil {
@@ -93,6 +94,76 @@ func tune(args []string) error {
 			}
 		}
 		fmt.Println("weights:", out)
+	}
+	return nil
+}
+
+// tells fits what gives a hidden friend away and tests it on other rounds.
+func tells(args []string) error {
+	fs := flag.NewFlagSet("tells", flag.ExitOnError)
+	players := fs.Int("players", 7, "7, 8 or 9")
+	rounds := fs.Int("rounds", 30000, "rounds to fit on, and as many to test on")
+	fs.Parse(args)
+	cfg, err := game.NewConfig(*players)
+	if err != nil {
+		return err
+	}
+	s := lab.StudyTells(cfg, *rounds)
+	for _, t := range s.Tells {
+		fmt.Printf("%-10s %+.3f ±%.3f  odds x%.2f  in use %+.3f\n", t.Name, t.Weight, t.CI, math.Exp(t.Weight), t.Used)
+	}
+	for _, g := range []struct {
+		name string
+		lab.Guessing
+	}{{"flat", s.Flat}, {"in use", s.Read}, {"fitted", s.Fit}} {
+		fmt.Printf("%-7s log loss %.4f, first suspect right %.1f%%\n", g.name, g.Loss, 100*g.Right)
+	}
+	for _, x := range s.Said {
+		fmt.Printf("said %2.0f%%: true %2.0f%% of %d\n", 100*x.Said, 100*x.Real, x.N)
+	}
+	for _, x := range s.Tricks {
+		fmt.Printf("trick %2d: first suspect right %2.0f%%, blind %2.0f%%\n", x.Trick, 100*x.Right, 100*x.Blind)
+	}
+	for _, h := range s.Holders {
+		fmt.Printf("holds %d of a called card, %d hidden: fills the call %.0f%% of %d\n", h.Have, h.Hidden, 100*h.Fills, h.N)
+	}
+	return nil
+}
+
+// habits lists what strategies do differently, each in one seat among the field.
+func habits(args []string) error {
+	fs := flag.NewFlagSet("habits", flag.ExitOnError)
+	players := fs.Int("players", 7, "7, 8 or 9")
+	rounds := fs.Int("rounds", 20000, "rounds per strategy")
+	from := fs.Uint64("seed", 97_000_000, "first seed")
+	fs.Parse(args)
+	cfg, err := game.NewConfig(*players)
+	if err != nil {
+		return err
+	}
+	who := []lab.Strategy{}
+	for _, spec := range fs.Args() {
+		s, err := lab.Parse(spec)
+		if err != nil {
+			return err
+		}
+		who = append(who, s)
+	}
+	if len(who) == 0 {
+		return fmt.Errorf("name some strategies")
+	}
+	field, _ := lab.Parse("rules")
+	fmt.Printf("%-55s", "")
+	for _, s := range who {
+		fmt.Printf("%16s", s.Name)
+	}
+	fmt.Println()
+	for _, h := range lab.Habits(cfg, field, who, *from, *rounds) {
+		fmt.Printf("%-9s %-45s", h.Role, h.Name)
+		for i := range who {
+			fmt.Printf("%9.1f ±%-5.1f", h.Mean[i], h.CI[i])
+		}
+		fmt.Println(" ", h.Unit)
 	}
 	return nil
 }
