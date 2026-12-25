@@ -1,5 +1,6 @@
 import { api, el, pct, rankName, toast } from './table.js';
 import { bars, columns, heat, hideTip, hover, INK } from './charts.js';
+import { idea } from './odds.js';
 
 const LEVELS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const NS = 'http://www.w3.org/2000/svg';
@@ -82,15 +83,18 @@ export function matches(root) {
       const p = m.wins[i] / m.n, ci = 1.96 * Math.sqrt((p * (1 - p)) / m.n), c = people.find(x => name.startsWith(x.name));
       return { name, note: c.style, value: p, tip: `<b>${name}</b> won ${m.wins[i].toLocaleString('en')} of ${m.n.toLocaleString('en')} matches, ${pct(p)} ± ${(ci * 100).toFixed(1)}<br>landlord in ${pct(m.declared[i] / m.rounds)} of the rounds, defended ${pct(m.defended[i] / Math.max(1, m.declared[i]))} of them` };
     }).sort((a, b) => b.value - a.value);
-    put('.who', bars(rows, { label: 'Share of matches won by player', show: v => (v * 100).toFixed(1) + '%', mark: { at: 1 / n, text: `equal share ${(100 / n).toFixed(1)}%` } }));
+    const luck = 1.96 * Math.sqrt((1 / n) * (1 - 1 / n) / m.n), exact = v => (100 * Math.max(0, v)).toFixed(1) + '%';
+    put('.who', bars(rows, { label: 'Share of matches won by player', show: v => (v * 100).toFixed(1) + '%', mark: { at: 1 / n, text: `equal share ${(100 / n).toFixed(1)}%` } }),
+      idea('Luck in a share', `Even if all ${n} were equally good, luck alone would spread their shares from about ${exact(1 / n - luck)} to ${exact(1 / n + luck)} after ${m.n.toLocaleString('en')} matches. Only a share outside of that says something about the player. Four times as many matches make the range half as wide.`));
     const wide = 4, last = Math.ceil(at(m, 0.99) / wide), bins = [...Array(last + 1).keys()].map(b => m.length.slice(b * wide, (b + 1) * wide).reduce((x, y) => x + y, 0) / m.n);
     const ghost = before && [...bins.keys()].map(b => before.length.slice(b * wide, (b + 1) * wide).reduce((x, y) => x + y, 0) / before.n);
-    put('.long', columns(bins.map((v, b) => ({ name: b % 2 ? '' : b * wide, value: v, ghost: ghost?.[b], tip: `<b>${pct(v)}</b> of matches take ${b * wide} to ${b * wide + wide - 1} rounds${ghost ? `<br>last run ${pct(ghost[b])}` : ''}` })), { label: 'Match length in rounds', show: v => pct(v), mark: { at: (mid + 0.5) / wide, text: `typical: ${mid}` } }), legend());
+    put('.long', columns(bins.map((v, b) => ({ name: b % 2 ? '' : b * wide, value: v, ghost: ghost?.[b], tip: `<b>${pct(v)}</b> of matches take ${b * wide} to ${b * wide + wide - 1} rounds${ghost ? `<br>last run ${pct(ghost[b])}` : ''}` })), { label: 'Match length in rounds', show: v => pct(v), mark: { at: (mid + 0.5) / wide, text: `typical: ${mid}` } }), legend(),
+      ...(rounds > mid + 0.5 ? [idea('Mean and median', `Half of the matches are over after ${mid} rounds. That is the median. The average, or mean, is ${rounds.toFixed(1)}, because a few very long matches pull it up. When numbers are lopsided like this, the median tells you more about a typical match.`)] : []));
     put('.spent', columns(LEVELS.map(l => ({ name: rankName(l), strong: [10, 11, 14].includes(l), value: m.spent[l] / m.n / n, ghost: before ? before.spent[l] / before.n / before.names.length : undefined, tip: `At <b>${rankName(l)}</b> a player spends ${(m.spent[l] / m.n / n).toFixed(1)} rounds of a match${before ? `<br>last run ${(before.spent[l] / before.n / before.names.length).toFixed(1)}` : ''}` })), { label: 'Rounds a player spends at each level', show: v => v.toFixed(1) }), el('<div class="dim cap">Rounds a player spends at each level</div>'));
     put('.worth', heat(LEVELS.map(l => 'You at ' + rankName(l)), LEVELS.map(rankName), (i, k) => {
       const a = LEVELS[i], b = LEVELS[k], k0 = m.stood[a][b];
       return k0 < Math.max(40, m.n / 20) ? null : { value: m.won[a][b] / k0, tip: `You at <b>${rankName(a)}</b>, best other at <b>${rankName(b)}</b><br>${pct(m.won[a][b] / k0)} go on to win the match` };
-    }, { show: v => Math.round(v * 100), top: 0.5 }));
+    }, { show: v => Math.round(v * 100), top: 0.5 }), idea('Conditional probability', `At the start, somebody as good as the others wins 1 match in ${n}. Each cell here is the same chance once you know the levels, written P(you win | your level, their level). Read the bar as “given that”.`));
   }
   const legend = () => el(`<div class="dim cap">Rounds in a match${before ? '. <i class="key gold"></i> this run <i class="key ghost"></i> the run before' : ''}</div>`);
 

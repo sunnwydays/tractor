@@ -1,5 +1,6 @@
 import { el, pct, signed } from './table.js';
 import { bar, bars, diverge, dots, INK, lines } from './charts.js';
+import { idea } from './odds.js';
 
 // found is the first part of the Playbook: what the studies in the report say,
 // one fact with one picture each.
@@ -11,6 +12,7 @@ export function found(r, people) {
     s.querySelector('.pic').append(...pictures);
     out.push(s);
   };
+  const note = (name, text) => out.at(-1).firstElementChild.append(idea(name, text)); // to the last fact
   const cap = text => el(`<div class="dim cap">${text}</div>`);
   const plus = v => signed(v, 2), size = v => Math.abs(v).toFixed(2);
   const instinct = r.versus?.find(f => f.scope === 'seat' && f.without === 'rules' && f.with === 'learned'), bigger = r.sizes?.[instinct?.title];
@@ -67,6 +69,8 @@ export function found(r, people) {
       `The moment your card is called you feel like a friend. But with one copy in your hand and ${worst.hidden === 1 ? 'one more' : 'two more'} hidden, the call ends up yours only <b>${pct(worst.fills)}</b> of the time.`,
       'So count the copies before you give the landlord your tens and kings.',
     ], bars(holds.sort((a, b) => a.fills - b.fills).map(h => ({ name: `You hold ${h.have}`, note: `${h.hidden} more hidden`, value: h.fills, tip: `Out of ${h.n.toLocaleString('en')} times, the call went to the holder ${pct(h.fills)}` })), { label: 'How often a holder becomes the friend', show: v => pct(v), top: 1, left: 130 }), cap('How often you end up as the friend'));
+    const [three, two, both] = [[1, 2], [1, 1], [2, 1]].map(([have, hidden]) => holds.find(h => h.have === have && h.hidden === hidden));
+    if (three && two && both) note('Equally likely cases', `Take every copy as equally likely to come out first, and you can work it out in your head: 1 in 3 with one of three copies, 1 in 2 with one of two, 2 in 3 with two of three. Measured, it is ${pct(three.fills)}, ${pct(two.fills)} and ${pct(both.fills)}.`);
   }
 
   if (r.showing) {
@@ -82,6 +86,7 @@ export function found(r, people) {
       `Playing your called card at the first chance makes you the friend ${pct(rush.friend)} of the time instead of ${pct(wait.friend)}. That is worth <b>${plus(rush.own.mean)}</b> levels a round to you, and costs the landlord's team <b>${size(rush.team.mean)}</b>.`,
       `Hiding it is the worst choice for yourself: <b>${plus(hide.own.mean)}</b>.${join?.own.mean - join?.own.ci > rush.own.mean ? ` The best is to look at the score first: <b>${plus(join.own.mean)}</b>, and the landlord's team loses only ${size(join.team.mean)}.` : ''}`,
     ], t, cap('<i class="key you"></i> you <i class="key gold"></i> the landlord’s team, both against waiting for a good moment'));
+    if (rush.own.mean > rush.own.ci && -rush.team.mean > rush.team.ci) note('A social dilemma', 'Coming out early is good for each friend, but the team does better if they wait. What is best for everybody alone isn’t best for all together. The prisoner’s dilemma is the most famous case of this in game theory.');
   }
 
   if (r.timing && r.joining && r.showing?.length > 5) {
@@ -109,11 +114,14 @@ export function found(r, people) {
       row.lastChild.append(bar(x.mean, top, `${signed(x.mean, 3)} ± ${x.ci.toFixed(3)} levels, from ${x.n.toLocaleString('en')} leads`));
       t.lastChild.append(row);
     });
-    if (fresh.mean > fresh.ci) fact('Cash your lone aces first', [
-      `While nobody has led its suit, an ace takes the trick <b>${pct(fresh.takes)}</b> of the time. After one lead of the suit it is ${pct(once.takes)}, after two ${pct(twice.takes)}: more and more players are out of it and trump in.`,
-      `So as landlord, lead your lone aces before anybody else gets to their suits. That is worth <b>${plus(fresh.mean)}</b> levels each time.${cash ? ` A landlord who sticks to it wins <b>${pct(cash.winTo)}</b> of the rounds instead of ${pct(cash.winFrom)}.` : ''}`,
-      'It is too late once the suit has been led, and too early while you can lead two of the same ace together or your friends still have to come out in that suit.',
-    ], t, cap('Levels a landlord gains by leading a sure off-suit ace now, against the lead the tuned rules prefer'));
+    if (fresh.mean > fresh.ci) {
+      fact('Cash your lone aces first', [
+        `While nobody has led its suit, an ace takes the trick <b>${pct(fresh.takes)}</b> of the time. After one lead of the suit it is ${pct(once.takes)}, after two ${pct(twice.takes)}: more and more players are out of it and trump in.`,
+        `So as landlord, lead your lone aces before anybody else gets to their suits. That is worth <b>${plus(fresh.mean)}</b> levels each time.${cash ? ` A landlord who sticks to it wins <b>${pct(cash.winTo)}</b> of the rounds instead of ${pct(cash.winFrom)}.` : ''}`,
+        'It is too late once the suit has been led, and too early while you can lead two of the same ace together or your friends still have to come out in that suit.',
+      ], t, cap('Levels a landlord gains by leading a sure off-suit ace now, against the lead the tuned rules prefer'));
+      note('Conditional probability', `There is no such thing as the chance of an ace. It is ${pct(fresh.takes)} given that nobody has led its suit, and ${pct(once.takes)} given that somebody has. Whenever you hear a percentage, ask: given what?`);
+    }
   }
 
   if (r.tells) {
@@ -125,6 +133,8 @@ export function found(r, people) {
       `Every clue shifts the odds a little. Put together, the first suspect is a friend <b>${pct(r.tells.read.right)}</b> of the time, against ${pct(r.tells.flat.right)} for a blind guess.`,
       'The clearest sign works the other way round: whoever leads an off suit is probably a peasant. <a href="#train">Practise on real positions</a>',
     ], diverge(rows, { label: 'How much each clue changes the odds of being a friend', show: v => '×' + Math.exp(v).toFixed(2), left: 290, colors: [INK.red, INK.blue] }), cap('<i class="key red"></i> more likely a friend <i class="key blue"></i> less likely'));
+    const trump = Math.exp(r.tells.tells.find(t => t.name === 'ledTrump').weight), chance = x => pct(x / (x + 2));
+    note('Bayes’ rule', `Say the odds that somebody is a friend are 1 to 2, a chance of ${chance(1)}. As measured, leading trumps multiplies them by ${trump.toFixed(2)}. That makes ${trump.toFixed(2)} to 2, or ${chance(trump)}, and doing it again ${(trump * trump).toFixed(2)} to 2, or ${chance(trump * trump)}. With odds, every clue is one multiplication.`);
   }
 
   if (r.calling) {
@@ -133,6 +143,7 @@ export function found(r, people) {
       'Nobody taught the network this one. Its favourite call is the 1st ace and the <i>2nd</i> king. Now everyone with a king thinks they may be a friend and helps, though most of them never become one.',
       `It gains <b>${plus(trust.diff)}</b> levels a round while people trust their card. Once they know the odds it is worth ${Math.abs(doubt.diff) <= doubt.ci ? 'nothing' : plus(doubt.diff)}, and landlords win ${pct(doubt.winFrom)} instead of ${pct(trust.winFrom)}.`,
     ], diverge(r.calling.map(f => ({ name: f.title.replace('When holders', 'Holders'), value: f.diff, ci: f.ci, tip: `${plus(f.diff)} ± ${f.ci.toFixed(2)} levels a round for the landlord's team<br>wins ${pct(f.winFrom)} → ${pct(f.winTo)}` })), { label: 'What the network’s calls are worth', show: plus, left: 290, whole: true }), cap('Levels a round for the landlord, with the network’s calls instead of the usual two 1st copies'));
+    note('Bluffs and equilibria', 'A bluff is only worth something while it is believed. Game theory looks for plans that need no secret: in a Nash equilibrium everybody may know what the others do, and still nobody gains by changing their own plan.');
   }
 
   if (r.solo) {
@@ -165,6 +176,7 @@ export function found(r, people) {
       `Remembering every card is worth only <b>${size(memory.diff)}</b> levels a round to the tuned player, and being told who the friends are changes next to nothing.`,
       `${think ? `Trying out every move on possible deals is worth <b>${size(think.diff)}</b>. ` : ''}Doing that with all hands open is worth <b>${size(all.diff)}</b>, so guess who holds what before you guess who is on whose side.`,
     ], bars(rows.map(f => ({ name: f.title, value: Math.max(0, f.diff), shown: f.diff, tip: `${signed(f.diff, 3)} ± ${f.ci.toFixed(3)} levels a round<br>wins ${pct(f.winFrom)} → ${pct(f.winTo)}` })), { label: 'What information is worth in levels a round', show: (v, x) => plus(x ? x.shown : v), left: 290 }), cap('Levels a round for one player'));
+    note('The value of information', 'Information is worth as much as it improves your decisions, and no more. Being told who the friends are sounds like a lot. But if you would play the same cards anyway, it is worth nothing.');
   }
 
   if (r.thinking && instinct) {
@@ -181,6 +193,7 @@ export function found(r, people) {
       ticks: [{ at: 0, text: 'instinct' }, ...t.map((d, i) => ({ at: i + 1, text: d.worlds }))],
       tip: i => (i ? `<b>${t[i - 1].worlds} deals a move</b><br>${adds(t[i - 1].network, 'The network')}<br>${adds(t[i - 1].rules, 'A player by the rules')}` : `<b>On instinct</b><br>The network is ${plus(instinct.diff)} ± ${instinct.ci.toFixed(2)} levels a round better than the tuned rules`),
     }), cap('Levels a round for one player among the tuned rules, by the deals played out before every move'));
+    note('The square root law', 'The error of an average shrinks with the square root of the number of tries: four times as many deals only cut it in half. So every further deal brings a little less than the one before.');
   }
 
   if (r.habits) {

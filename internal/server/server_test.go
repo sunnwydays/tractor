@@ -217,6 +217,11 @@ func TestStreams(t *testing.T) {
 	if !d.Over || len(d.Next) != 3 || d.Next[1] == 0 {
 		t.Errorf("town: %+v", d)
 	}
+	var p progress
+	json.Unmarshal([]byte(last("experiment?scope=landlord&field=rules&base=rules&variant=greedy&n=200")), &p)
+	if p.Done != 200 || p.CI <= 0 || p.Apart <= p.CI {
+		t.Errorf("experiment: %+v", p)
+	}
 	for _, bad := range []string{"town?who=Mei,Zoe&share=1,1", "town?who=Mei,Ana&share=1", "town?who=Mei,Ana&share=0,NaN", "matches?who=Mei"} {
 		var x struct{ Error string }
 		if json.Unmarshal([]byte(last(bad)), &x); x.Error == "" {

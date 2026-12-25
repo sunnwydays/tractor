@@ -21,6 +21,8 @@ This needs Go 1.23+ and nothing else. It opens http://127.0.0.1:8377, which only
 | Lab | Change how someone plays and see what it is worth on the same deals. Also a strategy league in which everybody plays every hand once, how the network learned, and rule balance. |
 | Playbook | All of it in short on four cards to print for a real table, then what the lab found, and strategy ideas with their measured effect at 7, 8 and 9 players. |
 
+**The odds** in the top bar turns on short notes about probability, statistics and game theory, next to the numbers they explain: Bayes' rule at the coach's guesses, confidence intervals in the Lab, the Nash equilibrium in the Town. They stay hidden until you want them.
+
 - Rules: [game_rules.md](game_rules.md)
 - Goals and roadmap: [plans/project-brief.md](plans/project-brief.md)
 - What each milestone built: [plans/done/](plans/done/)

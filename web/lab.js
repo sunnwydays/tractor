@@ -1,6 +1,7 @@
 import { api, el, pct, report, signed, toast } from './table.js';
 import { dot, hideTip, INK, lines, range } from './charts.js';
 import { found } from './found.js';
+import { idea } from './odds.js';
 import { evidence, pocket } from './pocket.js';
 
 const WHO = { seat: 'one player', landlord: 'the landlord', friend: 'the friends', peasant: 'the peasants' };
@@ -41,6 +42,8 @@ export function playbook(root, query) {
     const best = r.findings.filter(f => Math.abs(f.diff) > f.ci), firm = best.filter(f => sizes(f).length && sizes(f).every(x => x.mean * Math.sign(f.diff) > x.ci));
     body.append(el('<h2 class="big">Ideas, one by one</h2>'), el('<p>Each idea was tested by playing the same deals twice: once ignoring it, once following it, with everything else unchanged. The effect is in levels a round for the side that follows it.</p>'),
       el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.${firm.length ? ` The small 8 and 9 show the same idea at tables of that size, where ${firm.length === best.length ? 'all of them' : firm.length + ' of the ' + best.length} hold too.` : ''}</p>`));
+    const luck = r.findings.length / 20;
+    body.append(idea('Many tests at once', `A 95% interval misses the truth 1 time in 20. So even if none of these ${r.findings.length} ideas did anything, about ${Math.max(1, Math.round(luck))} of them would look clear by luck. Try enough ideas and something always does.${best.length > 4 * luck ? ` Here it is ${best.length}, far too many for luck.` : ''}`));
     for (const g of [...new Set(r.findings.map(f => f.group))]) {
       body.append(el(`<h2>${g}</h2>`));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Idea</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
@@ -144,6 +147,8 @@ export function lab(root, query) {
       const w = Math.max(0.1, Math.abs(p.diff) + p.ci) * 1.2;
       live.replaceChildren(el(`<div><div class="chance"><b class="num">${signed(p.diff)}</b><span class="dim">± ${p.ci.toFixed(2)} levels a round for ${who}${over ? ': ' + verdict(f) : ''}</span></div></div>`), dot({ mean: p.diff, ci: p.ci }, [-w, w], `${signed(p.diff, 3)} ± ${p.ci.toFixed(3)}`),
         el(`<div class="dim num">Wins ${(p.baseWin * 100).toFixed(1)}% → ${(p.varWin * 100).toFixed(1)}%. Peasant points ${p.basePts.toFixed(0)} → ${p.varPts.toFixed(0)}. ${p.done.toLocaleString('en')} of ${p.n.toLocaleString('en')} deals, ${p.seconds.toFixed(1)} s</div>`));
+      const more = Math.round((p.apart / p.ci) ** 2); // deals it would take without the same cards
+      if (over && more > 1 && more < Infinity) live.append(idea('The same deals', `Both ways were played with the same cards, so much of the luck cancels out. With new cards for each, this run would only be good to ±${p.apart.toFixed(3)}, and it would take ${more} times as many deals to get down to ±${p.ci.toFixed(3)}.`));
       if (over) stop();
     };
     src.onerror = () => { if (src === mine) { live.append(el('<div>The run stopped. Is the server still running?</div>')); stop(); } };
@@ -160,7 +165,7 @@ export function lab(root, query) {
         row.querySelector('.d').append(dot(x, scale, `<b>${x.label}</b><br>${signed(x.mean, 3)} ± ${x.ci.toFixed(3)} levels a round over ${x.n.toLocaleString('en')} rounds`));
         t.querySelector('tbody').append(row);
       });
-      body.append(t);
+      body.append(t, idea('Confidence interval', 'The ± is a 95% interval. If the league were played again and again on new deals, the true value would lie inside about 95 times in 100. When two intervals don’t even touch, luck is hardly ever the reason.'));
     }
     if (r.versus) {
       body.append(el('<h2>Head to head</h2>'), el('<p>Somebody switches strategy while everyone else plays the tuned rules, on the same deals.</p>'));

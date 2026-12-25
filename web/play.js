@@ -3,6 +3,7 @@ import {
   signed, sleep, sorted, SUITS, toast, trumpLine,
 } from './table.js';
 import { hideTip, hover } from './charts.js';
+import { idea } from './odds.js';
 import { leaves } from './pocket.js';
 
 const save = (k, v) => localStorage.setItem('ff.' + k, JSON.stringify(v));
@@ -119,7 +120,7 @@ export function play(root) {
       redraw(); ask();
     };
     if (coach) {
-      if (advice) box.append(...rated(advice));
+      if (advice) box.append(...rated(advice), ...explained(advice));
       else box.append(el(`<div class="dim">${st.phase === 'done' ? 'The round is over. Review it to see where levels were won or lost.' : busy ? 'Waiting for your turn' : 'Playing out possible deals…'}</div>`));
     } else {
       box.append(el('<div class="dim">Turn it on to see your options rated. Without it, this is what the Playbook says for your seat.</div>'));
@@ -160,6 +161,16 @@ export function play(root) {
       } else act(o.action);
     })));
     out.push(list);
+    return out;
+  }
+
+  // explained says where the coach's numbers come from.
+  function explained(a) {
+    const top = a.options[0], seen = a.options.slice(0, 6), often = seen.reduce((x, o) => (o.win > x.win ? o : x));
+    const out = [idea('Conditional probability', `The coach deals the cards you can’t see in ${top.n} ways that fit what you know, and plays each of them to the end. Your side won ${Math.round(top.win * top.n)} of them, so your chance is ${pct(top.win)}. Every card that falls rules some of those deals out, and the number moves.`)];
+    const open = st.slots.some(x => x < 0) ? a.friend.map((x, p) => [x, p]).filter(([, p]) => p && p !== st.landlord && !st.friends.includes(p) && !st.slots.includes(p)).sort((x, y) => y[0] - x[0]) : [];
+    if (pct(often.win) !== pct(top.win) && top.swing - often.swing > 0.03) out.push(idea('Expected value', `Another option wins more often, ${pct(often.win)} of the time. But on average it brings ${signed(often.swing)} levels, and the best one ${signed(top.swing)}. How much you win or lose counts too, not only how often.`));
+    else if (open.length > 1 && open[0][0] > open[1][0] && reasons(a.tells[open[0][1]], a.weights).includes('▲')) out.push(idea('Bayes’ rule', `${name(open[0][1])} is your best guess for a hidden friend, at ${pct(open[0][0])}. Every clue moves that number, by how much more often friends do such a thing than peasants. Point at ${name(open[0][1])} to see the clues.`));
     return out;
   }
 

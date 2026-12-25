@@ -1,5 +1,6 @@
 import { api, balance, card, cardHTML, cardRow, counter, drawFelt, el, leadOf, markOf, pct, reasons, signed, sorted, toast, trumpLine } from './table.js';
 import { hideTip, hover, spark } from './charts.js';
+import { idea } from './odds.js';
 
 const save = v => localStorage.setItem('ff.train', JSON.stringify(v));
 const load = () => { try { return { ...blank, ...JSON.parse(localStorage.getItem('ff.train')) }; } catch { return { ...blank }; } };
@@ -34,6 +35,8 @@ export function train(root) {
       const x = await api('puzzle?i=' + id);
       if (!alive || mine !== asked) return;
       p = x; answer = null; picked.clear(); busy = false;
+      p.expect = 1 / (1 + 10 ** ((p.rating - me.rating) / 400)); // the player's chance, by the ratings
+      p.stake = me.n < 10 ? 64 : 32;
       p.state.friends = [...new Set([...p.state.friends, ...p.state.slots.filter(s => s >= 0)])]; // whoever just showed a called card is out too
       draw();
     } catch (e) {
@@ -46,8 +49,7 @@ export function train(root) {
 
   // settle moves both ratings' idea of the player: score is 1 for right, 0 for wrong.
   function settle(score) {
-    const expect = 1 / (1 + 10 ** ((p.rating - me.rating) / 400));
-    const gain = Math.round((me.n < 10 ? 64 : 32) * (score - expect));
+    const gain = Math.round(p.stake * (score - p.expect));
     me.rating += gain;
     me.past.push(me.rating); if (me.past.length > 200) me.past.shift();
     me.done.push(p.id);
@@ -198,6 +200,8 @@ export function train(root) {
     const box = el(`<section><h3>You <select aria-label="Kind of puzzle"><option value="all">all puzzles</option><option value="play">best plays</option><option value="friend">hidden friends</option><option value="side">show it or keep it</option></select></h3>
       <div class="chance"><b class="num">${me.rating}</b><span class="dim">${n ? `rating. ${me.right} of ${n} right${me.streak > 1 ? `, ${me.streak} in a row` : ''}` : 'rating to start with'}</span></div></section>`);
     if (n > 1) box.append(spark([1200, ...me.past], 'Your rating so far'));
+    const up = Math.round(p.stake * (1 - p.expect)), down = Math.round(p.stake * p.expect);
+    box.append(idea('A fair bet', `The formula of chess ratings turns the gap between you and this position into your chance of getting it right: ${pct(p.expect)}. A right answer brings +${up}, a wrong one −${down}. On average that is ${p.expect.toFixed(2)} × ${up} − ${(1 - p.expect).toFixed(2)} × ${down}, about 0. So you only climb if you are better than your rating says.`));
     const s = box.querySelector('select');
     s.value = me.kind;
     s.onchange = () => { me.kind = s.value; save(me); next(); };

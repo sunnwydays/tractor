@@ -1,12 +1,13 @@
 import { card, cardName, el, place, toast, TRUMP } from './table.js';
 import { columns, hideTip } from './charts.js';
+import { idea, oddsOn, setOdds } from './odds.js';
 
 // Learn shows a lesson step by step: the table, one sentence, and whatever the
 // reader asks for. It knows cards but no game. All it says is in data/learn.json,
 // written by internal/tutor, so it works without the server.
 export function learn(root, query) {
   let alive = true, book, lesson, names, steps = [], at = 0, timer = null;
-  let all = false, why = false, odds = load('odds', false);
+  let all = false, why = false;
   let fresh = false, turned = null; // what to animate in the next draw: the last play, one hand or 'all'
   const parts = []; // { name, from }
   const open = new Set(); // seats whose cards lie face up
@@ -25,7 +26,7 @@ export function learn(root, query) {
   // --- moving through the steps --------------------------------------------------
 
   const part = i => parts.findLastIndex(p => p.from <= i);
-  const asks = i => odds && steps[i].odds && guesses[i] === undefined;
+  const asks = i => oddsOn() && steps[i].odds && guesses[i] === undefined;
 
   function go(i, running) {
     i = Math.max(0, Math.min(steps.length - 1, i));
@@ -199,14 +200,15 @@ export function learn(root, query) {
   }
 
   function drawOdds(s) {
-    const e = el(`<section class="odds"><h3>The odds <button aria-pressed="${odds}">${odds ? 'On' : 'Off'}</button></h3></section>`);
-    e.querySelector('button').onclick = () => { odds = !odds; save('odds', odds); draw(); side.querySelector('.odds button').focus(); };
+    const on = oddsOn(), about = o => book.ideas.find(x => x.id === o.idea);
+    const e = el(`<section class="odds"><h3>The odds <button aria-pressed="${on}">${on ? 'On' : 'Off'}</button></h3></section>`);
+    e.querySelector('button').onclick = () => { setOdds(!on); side.querySelector('.odds button').focus(); };
     const asked = steps.map((x, i) => (x.odds ? i : -1)).filter(i => i >= 0);
-    if (!odds) { e.append(para(`${asked.length} short questions about chances and strategy, answered with the cards on this table.`, 'dim')); return e; }
+    if (!on) { e.append(para(`${asked.length} short questions about chances and strategy, answered with the cards on this table.`, 'dim')); return e; }
     const row = el('<div class="dots"></div>');
     asked.forEach(i => {
-      const o = steps[i].odds, g = guesses[i], idea = book.ideas.find(x => x.id === o.idea).name;
-      const b = el(`<button class="${g === undefined ? '' : g === o.right ? 'right' : 'wrong'} ${i === at ? 'on' : ''}" title="${idea}" aria-label="${idea}, ${parts[part(i)].name}"></button>`);
+      const o = steps[i].odds, g = guesses[i], name = about(o).name;
+      const b = el(`<button class="${g === undefined ? '' : g === o.right ? 'right' : 'wrong'} ${i === at ? 'on' : ''}" title="${name}" aria-label="${name}, ${parts[part(i)].name}"></button>`);
       b.onclick = () => go(i);
       row.append(b);
     });
@@ -239,8 +241,7 @@ export function learn(root, query) {
       e.append(el(`<h4>${o.chart.name}</h4>`));
       e.append(columns(o.chart.cols.map(c => ({ name: c.name, value: c.share, tip: `${c.label}: <b>${(100 * c.share).toFixed(1)}%</b> of rounds` })), { width: 380, show: v => Math.round(100 * v) + '%', label: o.chart.name, mark: { at: o.chart.at, text: o.chart.mark } }));
     }
-    const idea = book.ideas.find(x => x.id === o.idea);
-    e.append(el(`<div class="idea"><b>${idea.name}</b> ${rich(idea.text)}</div>`));
+    e.append(idea(about(o).name, rich(about(o).text)));
     return e;
   }
 
@@ -298,9 +299,8 @@ export function learn(root, query) {
     root.append(page);
     draw();
   }).catch(e => toast(e.message));
+  const onOdds = () => { if (steps.length) draw(); };
   addEventListener('keydown', onKey);
-  return () => { alive = false; stop(); hideTip(); removeEventListener('keydown', onKey); };
+  addEventListener('odds', onOdds);
+  return () => { alive = false; stop(); hideTip(); removeEventListener('keydown', onKey); removeEventListener('odds', onOdds); };
 }
-
-const save = (k, v) => localStorage.setItem('ff.learn.' + k, JSON.stringify(v));
-function load(k, d) { try { return JSON.parse(localStorage.getItem('ff.learn.' + k)) ?? d; } catch { return d; } }

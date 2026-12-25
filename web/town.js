@@ -1,5 +1,6 @@
 import { api, el, pct, report, signed, toast } from './table.js';
 import { areas, bar, hideTip, hover, INK, lean, lines, WHO } from './charts.js';
+import { idea } from './odds.js';
 
 const PEOPLE = 200, COLS = 20, DAYS = 60;
 const NS = 'http://www.w3.org/2000/svg';
@@ -17,6 +18,7 @@ export function town(root) {
     <div class="past"></div><div class="doors"></div></div>`);
   root.append(page);
   const $ = q => page.querySelector(q);
+  $('.verdict').after(idea('Everything is relative', 'The levels up there are measured against the average of the town. So the leader’s edge shrinks as more and more people copy it: once nearly everybody plays that way, the leader is the average.'));
   const first = $('[name=first]'), players = $('[name=players]'), go = $('.go');
   const full = s => `${s.name} ${s.style}`;
   const color = i => WHO[styles[i].name];
@@ -138,7 +140,8 @@ export function town(root) {
     const wide = el('<div class="wide"></div>');
     wide.append(t);
     $('.doors').replaceChildren(el('<h2>Who gets in where</h2>'), el('<p>One newcomer sits down with six people who all play the same style. Each number is what they gain by playing their own style instead of joining in, in levels a round. A row without gold is a town nobody can break into.</p>'), wide,
-      el(`<p class="verdict">${always.length ? `<b>${names(always)}</b> gets in everywhere. ` : ''}${shut.length === 1 ? `Only the town of <b>${names(shut)}</b> keeps everybody else out.` : shut.length ? `These towns keep everybody out: <b>${names(shut)}</b>.` : 'No town keeps everybody else out.'}</p>`));
+      el(`<p class="verdict">${always.length ? `<b>${names(always)}</b> gets in everywhere. ` : ''}${shut.length === 1 ? `Only the town of <b>${names(shut)}</b> keeps everybody else out.` : shut.length ? `These towns keep everybody out: <b>${names(shut)}</b>.` : 'No town keeps everybody else out.'}</p>`),
+      idea('Nash equilibrium', 'That is what game theory calls a town that keeps everybody out: nobody gains by being the only one to change. It doesn’t have to be a good town, only a stable one. At a table like that, the best you can do is play along.'));
   }
 
   // --- time -------------------------------------------------------------------------

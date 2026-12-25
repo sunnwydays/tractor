@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"net/http"
 	"time"
 
@@ -14,6 +15,7 @@ type progress struct {
 	N       int     `json:"n"`
 	Diff    float64 `json:"diff"`
 	CI      float64 `json:"ci"`
+	Apart   float64 `json:"apart"` // what CI would be with other deals for each side
 	BaseWin float64 `json:"baseWin"`
 	VarWin  float64 `json:"varWin"`
 	BasePts float64 `json:"basePts"`
@@ -51,7 +53,7 @@ func experiment(w http.ResponseWriter, r *http.Request) {
 	}
 	start, last := time.Now(), time.Time{}
 	at := func(done int, c lab.Comparison) progress {
-		return progress{done, e.N, c.Diff.Mean(), c.Diff.CI(), c.BaseWin.Mean(), c.VarWin.Mean(), c.BasePts.Mean(), c.VarPts.Mean(), time.Since(start).Seconds(), ""}
+		return progress{done, e.N, c.Diff.Mean(), c.Diff.CI(), math.Hypot(c.Base.CI(), c.Variant.CI()), c.BaseWin.Mean(), c.VarWin.Mean(), c.BasePts.Mean(), c.VarPts.Mean(), time.Since(start).Seconds(), ""}
 	}
 	c := e.Run(r.Context(), func(done int, c lab.Comparison) {
 		if time.Since(last) > 150*time.Millisecond {

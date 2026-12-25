@@ -49,6 +49,9 @@ nav { display: flex; gap: 4px; height: 100%; }
 nav a { text-decoration: none; padding: 0 14px; display: flex; align-items: center; color: var(--dim); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
 nav a:hover { color: var(--text); }
 nav a.on { color: var(--text); border-bottom-color: var(--gold); }
+#odds { flex: none; margin-left: auto; padding: 4px 12px; background: none; color: var(--dim); }
+#odds::after { content: ": off"; } #odds[aria-pressed=true]::after { content: ": on"; }
+#odds[aria-pressed=true] { color: var(--gold); border-color: var(--gold); }
 main { flex: 1; min-height: 0; overflow: auto; }
 
 /* cards */
@@ -170,6 +173,9 @@ main { flex: 1; min-height: 0; overflow: auto; }
   .top { gap: 12px; padding: 0 12px; } nav a { padding: 0 9px; }
   nav { overflow-x: auto; scrollbar-width: none; }
 }
+@media (max-width: 720px) { #odds { padding: 4px 11px; } #odds::before { content: "%"; } #odds span { display: none; } #odds::after, #odds[aria-pressed=true]::after { content: none; } }
+.idea { border-left: 2px solid var(--gold); padding: 1px 0 1px 12px; margin-top: 14px; max-width: 68ch; font-size: 15px; line-height: 1.45; text-align: left; } .idea > b:first-child { display: block; font: 600 16px/1.35 var(--serif); }
+html:not(.odds-on) .idea { display: none; }
 @media (max-width: 560px) { .seat { width: 82px; } .pod .sub, .voids { white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -394,7 +400,6 @@ svg.dots { width: 100%; min-width: 180px; display: block; }
 .learn .dots { display: flex; gap: 7px; margin: 2px 0 12px; } .learn .dots button { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1.5px solid var(--dim); background: none; } .learn .dots .right { background: var(--good); border-color: var(--good); } .learn .dots .wrong { background: var(--red); border-color: var(--red); } .learn .dots .on { outline: 2px solid var(--gold); outline-offset: 2px; }
 .learn .picks { display: grid; gap: 6px; margin: 10px 0 12px; } .learn .picks button { text-align: left; } .learn .picks button:disabled { opacity: .6; } .learn .picks .right:disabled { opacity: 1; border-color: var(--good); color: var(--good); } .learn .picks .right::after { content: " ✓"; } .learn .picks .wrong:disabled { opacity: 1; border-color: var(--red); color: #ef8274; }
 .learn .odds ol { margin: 0 0 12px; padding-left: 20px; } .learn .odds li { margin-bottom: 6px; } .learn .odds li::marker { color: var(--dim); }
-.idea { border-left: 2px solid var(--gold); padding: 1px 0 1px 12px; margin-top: 12px; } .idea b { display: block; font-family: var(--serif); font-size: 16px; }
 @media (max-width: 980px) {
   .learn { grid-template-columns: 1fr; padding-bottom: 58px; } .learn .stage { padding-bottom: 16px; } .learn .felt { flex: none; height: 500px; }
   .learn .go { position: fixed; inset: auto 0 0; z-index: 6; padding: 9px 12px; background: var(--ink); border-top: 1px solid var(--line); } .learn .go .main { flex: 1; }

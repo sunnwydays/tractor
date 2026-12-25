@@ -1,5 +1,6 @@
 import { api, callText, cardHTML, cardRow, cast, drawFelt, el, pct, rankName, reasons, signed, toast, trumpLine } from './table.js';
 import { hideTip, hover, INK, lines } from './charts.js';
+import { idea } from './odds.js';
 
 const TABS = { hands: 'Hands', minds: 'Minds', whatif: 'What if' };
 
@@ -150,6 +151,8 @@ export function watch(root, query) {
     }
     pane.replaceChildren(el('<div class="scroll"></div>'), el(`<p class="verdict">${line}</p>`), el('<p class="dim cap">Point at a number to see what gives somebody away. Outlined: what they think of themselves.</p>'));
     pane.firstElementChild.append(t);
+    const times = (clue, n = 1) => '×' + Math.exp(n * minds.weights.find(w => w.name === clue).weight).toFixed(2);
+    if (!data.state.solo) pane.append(idea('Bayes’ rule', `Before the first trick, everybody else is equally suspicious. After that, each clue multiplies somebody’s odds of being a friend. Here everybody reckons with ${times('ledTrump')} for leading trumps and ${times('ledOther')} for leading a suit that nobody called. One clue proves little, but leading trumps three times already makes ${times('ledTrump', 3)}.`));
   }
 
   async function drawWhatIf(s) {
@@ -161,7 +164,8 @@ export function watch(root, query) {
     try { r = await api(`whatif?id=${id}&i=${i}&worlds=200`); } catch (err) { toast(err.message); return; }
     if (!alive || tag !== asked || tab !== 'whatif' || at !== i || data.id !== id) return;
     const list = el('<table class="branches"><thead><tr><th>Play</th><th class="r">Looked like</th><th>What really follows</th><th></th></tr></thead><tbody></tbody></table>');
-    r.options.slice(0, 9).concat(r.options.slice(9).filter(o => o.taken)).forEach(o => {
+    const shown = r.options.slice(0, 9).concat(r.options.slice(9).filter(o => o.taken));
+    shown.forEach(o => {
       const tr = el(`<tr class="${o.taken ? 'taken' : ''}"><td class="c"></td><td class="r num"><b>${pct(o.win)}</b><div class="dim">${o.behind < 0.005 ? 'best' : signed(-o.behind) + ' lv'}</div></td><td class="num"><i class="key ${o.held ? 'gold' : 'blue'}"></i>${o.held ? 'Landlord team' : 'Peasants'}<div class="dim">${o.then} points</div></td><td class="r"></td></tr>`);
       tr.querySelector('.c').append(cardRow(o.action.cards, s, 'mini'));
       const b = el(`<button ${o.taken ? 'disabled' : ''}>${o.taken ? 'Played' : 'Play this'}</button>`);
@@ -170,6 +174,8 @@ export function watch(root, query) {
       list.querySelector('tbody').append(tr);
     });
     pane.replaceChildren(head, list, el(`<p class="dim cap">“Looked like” is the chance for ${name(e.seat)}'s side as ${name(e.seat)} could judge it. The rest is what the real cards would have done.</p>`));
+    const wins = o => o.held === (role(e.seat) !== 'peasant'), n = shown.length, k = shown.filter(wins).length;
+    if (n > 1) pane.append(idea('Decision and result', `“Looked like” is an average over ${shown[0].n} deals that ${name(e.seat)} had to reckon with. What really follows is one single deal, the real one. There, ${k === n ? `all ${n} of these options win` : k ? `${k} of these ${n} options win${k > 1 ? '' : 's'}, ${wins(shown[0]) ? 'and the one that looked best is among them' : 'but not the one that looked best'}` : `none of these ${n} options wins`}. A good decision can end badly, so judge it by what could be known at the time.`));
   }
 
   async function fork(i, o, e) {
@@ -225,6 +231,7 @@ export function watch(root, query) {
       turns.forEach(m => { const b = el(`<button>Trick ${m.trick}: ${m.text}, <span class="num">${pct(m.v - m.d)} → ${pct(m.v)}</span></button>`); b.onclick = () => jump(m.from); box.append(b); });
       time.append(box);
     }
+    if (odds.length) time.append(idea('A fair forecast', `The line starts at ${pct(odds[0].v)} and ends at 0% or 100%, when nothing is left to chance. In between every trick is news, so it may jump. But from the landlord’s seat you should never be able to tell which way: if you could, the number would have to be higher or lower already.`));
   }
 
   // moments are the tricks that moved the landlord team's chance the most.
