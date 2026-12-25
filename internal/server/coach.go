@@ -139,6 +139,8 @@ func note(v game.View, a *game.Action) string {
 				add("throw")
 			case l.Suit == game.Trump:
 				add("draws trumps")
+			case p.N == 1 && bot.Cashes(v, p.C[0]):
+				add("cashes a sure trick")
 			}
 		} else {
 			holder, best := v.Best()

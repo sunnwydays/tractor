@@ -60,6 +60,7 @@ type Weights struct {
 	DrawP    float64 `doc:"peasants lead trumps, per card"`
 	LeadLong float64 `doc:"worth per card held in the led off suit"`
 	LeadMany float64 `doc:"worth per extra card in the lead"`
+	Cash     float64 `doc:"leads a lone off-suit ace before anybody has led its suit"`
 
 	// Friends.
 	Reveal     float64 `doc:"hidden friend plays a called card"`

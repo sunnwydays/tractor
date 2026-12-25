@@ -233,3 +233,37 @@ func TestLead(t *testing.T) {
 		}
 	}
 }
+
+// Cashing takes a lone ace in a suit that nobody has led, before anything but a
+// throw.
+func TestCash(t *testing.T) {
+	w := Default()
+	w.Cash = 1000 // always
+	b, seen := NewRules(w), 0
+	for seed := uint64(0); seed < 200; seed++ {
+		s := game.NewRound(game.MustConfig(7+int(seed%3)), seed, nil, 0, 0)
+		led := [5]bool{}
+		for s.Phase != game.Done {
+			v := s.View(s.ToAct)
+			a := b.Act(v)
+			if s.Phase == game.PlayPhase && v.TrickN() == 0 {
+				any := false
+				for c, k := range v.Hand() {
+					any = any || k > 0 && Cashes(v, game.Card(c))
+				}
+				c := a.Play.C[0]
+				if l := game.MakeLead(&a.Play, s.Ctx); any && !l.IsThrow() {
+					seen++
+					if a.Play.N != 1 || !Cashes(v, c) || led[s.Ctx.Group[c]] || v.Hand()[c] != 1 {
+						t.Fatalf("seed %d trick %d: leads %v", seed, s.TrickNo, a.Play)
+					}
+				}
+				led[s.Ctx.Group[c]] = true
+			}
+			s.Do(&a)
+		}
+	}
+	if seen < 100 {
+		t.Fatalf("only %d aces to cash", seen)
+	}
+}

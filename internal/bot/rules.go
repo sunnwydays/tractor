@@ -499,6 +499,9 @@ func (r *read) leads(f func(p *game.Play, score float64)) {
 			s += w.DrawP * float64(n)
 		default:
 			s += w.LeadLong * float64(r.cnt[g])
+			if w.Cash != 0 && n == 1 && r.cashes(p.C[0], g) {
+				s += w.Cash
+			}
 			if g == fish && r.open[p.C[0]] == 0 {
 				s += w.Fish
 			}
@@ -556,6 +559,37 @@ func (r *read) leads(f func(p *game.Play, score float64)) {
 			f(&sum, s)
 		}
 	}
+}
+
+// Cashes reports whether leading the single off-suit card c takes a trick that
+// will get less certain: nobody can beat it, it has no second copy to make a pair
+// with, and nobody has led its suit yet. The called suit has better uses.
+func Cashes(v game.View, c game.Card) bool {
+	w := Default()
+	r := newRead(v, &w)
+	defer r.done()
+	g := int(r.x.Group[c])
+	return g != game.Trump && r.cashes(c, g)
+}
+
+func (r *read) cashes(c game.Card, g int) bool {
+	if r.h[c] != 1 || r.above(g, int(r.x.Order[c])) > 0 {
+		return false
+	}
+	gone, seen := 0, r.v.Seen()
+	for _, o := range r.x.Cards[g] {
+		if r.open[o] > 0 {
+			return false
+		}
+		gone += int(seen[o])
+	}
+	// Once a suit is led, everybody plays a card of it or shows to have none.
+	for p := int8(0); int(p) < r.n; p++ {
+		if r.v.Void(p, g) {
+			return false
+		}
+	}
+	return gone < r.n
 }
 
 // safe is the chance that nobody can beat a structure within its suit.
