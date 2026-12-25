@@ -4,9 +4,13 @@ import { el, pct, signed } from './table.js';
 // for every seat. Each line says what it is worth and leads to its evidence. A
 // line that a new report no longer supports is left out.
 export function leaves(r) {
-  const idea = (text, title) => { const f = r.findings?.find(x => x.title === title); return f && f.diff > f.ci && { text, worth: f.diff, to: title }; };
+  const idea = (text, title, note) => {
+    const f = r.findings?.find(x => x.title === title), weak = (r.sizes?.[title] ?? []).filter(x => x.mean <= x.ci).map(x => x.players);
+    return f && f.diff > f.ci && { text, note: note ?? (weak.length ? `No help with ${weak.join(' or ')} players.` : ''), worth: f.diff, to: title };
+  };
   const [hide, , rush] = r.showing ?? [], doubt = r.tells?.holders.find(h => h.have === 1 && h.hidden === 2);
   const clue = name => r.tells?.tells.find(t => t.name === name) ?? { weight: 0, ci: 0 };
+  const lost = r.solo?.filter(s => s.gain.mean + s.gain.ci < 0).at(-1);
   const few = r.thinking?.[0].rules, [waits] = r.atJ ?? [], equal = 1 / (r.atJ?.length || 1), exact = v => (v * 100).toFixed(1) + '%';
 
   const cards = [
@@ -16,7 +20,7 @@ export function leaves(r) {
       idea('Call in your shortest suit', 'Call in your shortest suit'),
       idea('Call two different cards', 'Call two different cards'),
       idea('Make one a 1st copy', 'Call at least one 1st copy'),
-      idea('Don’t go solo', "Don't go solo, even with strong trumps"),
+      idea('Don’t go solo', "Don't go solo, even with strong trumps", lost && `Not even with ${lost.trumps} trumps.`),
       idea('Never bury an off-suit ace', 'Never bury an off-suit ace'),
       idea('Bury no points', 'Keep points out of the kitty'),
       idea('Lead trumps often', 'As landlord, lead trumps often'),
@@ -34,7 +38,7 @@ export function leaves(r) {
       -clue('ledOther').weight > clue('ledOther').ci && { text: 'Trust whoever leads a suit nobody called', to: 'What gives a hidden friend away' },
     ]],
     ['★', 'ink', 'Every seat', [
-      few && few.diff > few.ci && { text: 'Before a big move, picture a few ways the cards could lie', worth: few.diff, to: 'Think before you play' },
+      few && few.diff > few.ci && { text: 'Before a big move, picture a few ways the cards could lie', note: `Trying ${r.thinking[0].worlds} before every move is worth ${signed(few.diff)} to a bot.`, to: 'Think before you play' },
       idea('Declare early, even with ordinary trumps', 'Declare early, even with ordinary trumps'),
       idea('Keep pairs together', 'Keep pairs together'),
       waits && waits.win.mean - waits.win.ci > equal && { text: 'At J, let others go first', note: `Wins ${exact(waits.win.mean)} of whole matches instead of ${exact(equal)}.`, to: 'At J, let others go first' },

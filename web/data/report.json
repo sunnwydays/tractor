@@ -210,7 +210,7 @@
    "id": "commit",
    "group": "Playing as a friend",
    "title": "Once your card is called, play for the landlord",
-   "why": "The call may go to another copy, but holding back until you know costs more.",
+   "why": "The landlord needs help early, but the call can still go to another copy.",
    "scope": "seat",
    "without": "Hedge=1",
    "with": "",
@@ -599,7 +599,272 @@
    "field": "rules"
   }
  ],
- "sizes": null,
+ "sizes": {
+  "As a peasant, leave trumps alone": [
+   {
+    "players": 8,
+    "mean": 0.054375,
+    "ci": 0.008838233035336268
+   },
+   {
+    "players": 9,
+    "mean": 0.0737,
+    "ci": 0.00933231705375892
+   }
+  ],
+  "As landlord, lead trumps often": [
+   {
+    "players": 8,
+    "mean": 0.092925,
+    "ci": 0.015149400210301615
+   },
+   {
+    "players": 9,
+    "mean": 0.073725,
+    "ci": 0.015049693043812741
+   }
+  ],
+  "Call aces and kings, not lower cards": [
+   {
+    "players": 8,
+    "mean": 0.35945,
+    "ci": 0.017380428232355985
+   },
+   {
+    "players": 9,
+    "mean": 0.344175,
+    "ci": 0.01725110975690962
+   }
+  ],
+  "Call alive, not dead": [
+   {
+    "players": 8,
+    "mean": 0.393075,
+    "ci": 0.01760926799158642
+   },
+   {
+    "players": 9,
+    "mean": 0.380975,
+    "ci": 0.017177682869449772
+   }
+  ],
+  "Call at least one 1st copy": [
+   {
+    "players": 8,
+    "mean": 0.2554,
+    "ci": 0.017544331937305455
+   },
+   {
+    "players": 9,
+    "mean": 0.207775,
+    "ci": 0.017693810002076135
+   }
+  ],
+  "Call in your shortest suit": [
+   {
+    "players": 8,
+    "mean": 0.290975,
+    "ci": 0.018988444728718853
+   },
+   {
+    "players": 9,
+    "mean": 0.27115,
+    "ci": 0.018957092363064094
+   }
+  ],
+  "Call two different cards": [
+   {
+    "players": 8,
+    "mean": 0.423325,
+    "ci": 0.017205130189010223
+   },
+   {
+    "players": 9,
+    "mean": 0.418075,
+    "ci": 0.016716533872450517
+   }
+  ],
+  "Declare early, even with ordinary trumps": [
+   {
+    "players": 8,
+    "mean": 0.091225,
+    "ci": 0.009172427257331592
+   },
+   {
+    "players": 9,
+    "mean": 0.04605,
+    "ci": 0.00780956427315294
+   }
+  ],
+  "Don't go solo, even with strong trumps": [
+   {
+    "players": 8,
+    "mean": 0.028775,
+    "ci": 0.008097333448759476
+   },
+   {
+    "players": 9,
+    "mean": -0.0058,
+    "ci": 0.004443011303865017
+   }
+  ],
+  "Empty a short suit when you bury": [
+   {
+    "players": 8,
+    "mean": 0.024225,
+    "ci": 0.011058660471798631
+   },
+   {
+    "players": 9,
+    "mean": 0.030875,
+    "ci": 0.011691361517610204
+   }
+  ],
+  "For the team: don't rush to show yourself": [
+   {
+    "players": 8,
+    "mean": 0.371225,
+    "ci": 0.015705971224873546
+   },
+   {
+    "players": 9,
+    "mean": 0.36875,
+    "ci": 0.01540929791386064
+   }
+  ],
+  "For yourself: show the called card early": [
+   {
+    "players": 8,
+    "mean": 0.226575,
+    "ci": 0.0153643731085782
+   },
+   {
+    "players": 9,
+    "mean": 0.13085,
+    "ci": 0.013622539932843328
+   }
+  ],
+  "Guess the friends from how they play": [
+   {
+    "players": 8,
+    "mean": 0.003025,
+    "ci": 0.0038727302061869087
+   },
+   {
+    "players": 9,
+    "mean": 0.00335,
+    "ci": 0.004224093811769161
+   }
+  ],
+  "Keep pairs together": [
+   {
+    "players": 8,
+    "mean": 0.0121,
+    "ci": 0.006959603679188102
+   },
+   {
+    "players": 9,
+    "mean": 0.011025,
+    "ci": 0.005868554127920064
+   }
+  ],
+  "Keep points out of the kitty": [
+   {
+    "players": 8,
+    "mean": 0.01095,
+    "ci": 0.0164980952380911
+   },
+   {
+    "players": 9,
+    "mean": 0.0064,
+    "ci": 0.016507139142968846
+   }
+  ],
+  "Never bury an off-suit ace": [
+   {
+    "players": 8,
+    "mean": 0.09285,
+    "ci": 0.013583357912195662
+   },
+   {
+    "players": 9,
+    "mean": 0.09105,
+    "ci": 0.013852429808606868
+   }
+  ],
+  "Once your card is called, play for the landlord": [
+   {
+    "players": 8,
+    "mean": -0.05305,
+    "ci": 0.013986468669435186
+   },
+   {
+    "players": 9,
+    "mean": -0.03905,
+    "ci": 0.012584446477396496
+   }
+  ],
+  "Run out of an off suit early": [
+   {
+    "players": 8,
+    "mean": 0.005425,
+    "ci": 0.0049891442696696165
+   },
+   {
+    "players": 9,
+    "mean": 0.005075,
+    "ci": 0.004722696163475122
+   }
+  ],
+  "Save big trumps": [
+   {
+    "players": 8,
+    "mean": 0.01715,
+    "ci": 0.006410077644223216
+   },
+   {
+    "players": 9,
+    "mean": 0.0221,
+    "ci": 0.006213488116905749
+   }
+  ],
+  "Save your top trumps for the last trick": [
+   {
+    "players": 8,
+    "mean": 0.00915,
+    "ci": 0.005987641369910086
+   },
+   {
+    "players": 9,
+    "mean": 0.0032,
+    "ci": 0.005697892452452924
+   }
+  ],
+  "The self-taught network instead of the tuned rules": [
+   {
+    "players": 8,
+    "mean": 0.337525,
+    "ci": 0.018522019066221276
+   },
+   {
+    "players": 9,
+    "mean": 0.257425,
+    "ci": 0.01691071888271479
+   }
+  ],
+  "Try throws that might fail": [
+   {
+    "players": 8,
+    "mean": 0.005425,
+    "ci": 0.0033788274281604655
+   },
+   {
+    "players": 9,
+    "mean": 0.005925,
+    "ci": 0.0031575164935547613
+   }
+  ]
+ },
  "balance": [
   {
    "players": 7,

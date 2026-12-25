@@ -18,7 +18,7 @@ var Principles = []Principle{
 	{"solo", "Calling friends", "Don't go solo, even with strong trumps", "Winning alone doubles the levels, but it rarely works against a full table.", Landlord, "SoloAt=26", "SoloAt=99"},
 	{"reveal", "Playing as a friend", "For the team: don't rush to show yourself", "Play the called card when it does something, such as winning the trick, not only to be seen.", Friend, "Reveal=15", ""},
 	{"reveal-self", "Playing as a friend", "For yourself: show the called card early", "Whoever plays it first is the friend. Good for your own levels, not for the landlord's.", Seat, "", "Reveal=8"},
-	{"commit", "Playing as a friend", "Once your card is called, play for the landlord", "The call may go to another copy, but holding back until you know costs more.", Seat, "Hedge=1", ""},
+	{"commit", "Playing as a friend", "Once your card is called, play for the landlord", "The landlord needs help early, but the call can still go to another copy.", Seat, "Hedge=1", ""},
 	{"draw-landlord", "Leading", "As landlord, lead trumps often", "It takes trumps away from the peasants.", Landlord, "DrawLL=-6", "DrawLL=6"},
 	{"draw-peasant", "Leading", "As a peasant, leave trumps alone", "Leading them costs your partners trumps too.", Peasant, "DrawP=6", "DrawP=-6"},
 	{"throw", "Leading", "Try throws that might fail", "A failed throw only forces a small lead, so the risk is cheap.", Seat, "Throw=0.999", ""},

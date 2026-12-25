@@ -176,6 +176,7 @@ type Report struct {
 	Findings []Finding       `json:"findings"`
 	League   []Standing      `json:"league"`
 	Versus   []Finding       `json:"versus"` // strategies against each other on the same deals
+	Sizes    Sizes           `json:"sizes"`
 	Balance  []Balance       `json:"balance"`
 	Tells    *TellStudy      `json:"tells"`
 	Showing  []Showing       `json:"showing"`

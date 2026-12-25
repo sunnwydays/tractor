@@ -25,7 +25,7 @@ var reportParts = []struct {
 	name string
 	run  func(*reporter) error
 }{
-	{"findings", (*reporter).findings}, {"versus", (*reporter).versus}, {"league", (*reporter).league}, {"balance", (*reporter).balance},
+	{"findings", (*reporter).findings}, {"versus", (*reporter).versus}, {"sizes", (*reporter).sizes}, {"league", (*reporter).league}, {"balance", (*reporter).balance},
 	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
 	{"habits", (*reporter).habits}, {"solo", (*reporter).solo}, {"fields", (*reporter).fields}, {"champs", (*reporter).champs}, {"atj", (*reporter).atJ}, {"curve", (*reporter).curve},
 }
@@ -121,11 +121,13 @@ func (r *reporter) findings() error {
 	return nil
 }
 
+const theNetwork = "The self-taught network instead of the tuned rules"
+
 func (r *reporter) versus() (err error) {
 	r.Versus, err = r.compare([]versus{
 		{"The tuned rules instead of the simple bot", lab.Seat, "rules", "greedy", "rules"},
 		{"Simulating every move instead of the tuned rules", lab.Seat, "rules", "rules", "search40"},
-		{"The self-taught network instead of the tuned rules", lab.Seat, "rules", "rules", "learned"},
+		{theNetwork, lab.Seat, "rules", "rules", "learned"},
 		{"The network instead of simulating every move", lab.Seat, "rules", "search40", "learned"},
 		{"The network as landlord", lab.Landlord, "rules", "rules", "learned"},
 		{"As landlord, only its friend calls", lab.Landlord, "rules", "rules", "learned:call"},
@@ -136,6 +138,33 @@ func (r *reporter) versus() (err error) {
 		{"The network as the peasants", lab.Peasant, "rules", "rules", "learned"},
 	}, 100, r.n)
 	return err
+}
+
+// sizes measures the ideas and the network again at bigger tables, for which
+// nothing was tuned.
+func (r *reporter) sizes() error {
+	r.Sizes = lab.Sizes{}
+	for k, players := range []int{8, 9} {
+		cfg := game.MustConfig(players)
+		add := func(f lab.Finding, err error) error {
+			if err != nil {
+				return err
+			}
+			r.Sizes[f.Title] = append(r.Sizes[f.Title], lab.Sized{Players: players, Effect: lab.Effect{Mean: f.Diff, CI: f.CI}})
+			f.Title = fmt.Sprintf("%d players: %s", players, f.Title)
+			show(f)
+			return nil
+		}
+		if err := add(lab.Compare(cfg, theNetwork, lab.Seat, "rules", "rules", "learned", r.seeds(500+100*k), r.n)); err != nil {
+			return err
+		}
+		for i, p := range lab.Principles {
+			if err := add(p.Measure(cfg, r.seeds(501+100*k+i), r.n)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (r *reporter) league() error {

@@ -18,6 +18,15 @@ type Effect struct {
 
 func (s Stat) Effect() Effect { return Effect{s.Mean(), s.CI()} }
 
+// Sized is an effect at a table of another size.
+type Sized struct {
+	Players int `json:"players"`
+	Effect
+}
+
+// Sizes are findings again at bigger tables, by title.
+type Sizes map[string][]Sized
+
 func share(ok bool) float64 {
 	if ok {
 		return 1

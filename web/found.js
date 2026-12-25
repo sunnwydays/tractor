@@ -13,7 +13,7 @@ export function found(r, people) {
   };
   const cap = text => el(`<div class="dim cap">${text}</div>`);
   const plus = v => signed(v, 2), size = v => Math.abs(v).toFixed(2);
-  const instinct = r.versus?.find(f => f.scope === 'seat' && f.without === 'rules' && f.with === 'learned');
+  const instinct = r.versus?.find(f => f.scope === 'seat' && f.without === 'rules' && f.with === 'learned'), bigger = r.sizes?.[instinct?.title];
   const style = name => { const c = people.find(x => x.name === name); return c ? `${name} ${c.style}` : name; };
 
   if (r.fields) {
@@ -22,7 +22,7 @@ export function found(r, people) {
     const champ = r.champs?.find(c => c.name === best.name), fair = r.champs && 1 / r.champs.length;
     const safe = f.gain[k].every((g, i) => i === k || g.mean < g.ci), deep = r.thinking?.at(-1).network;
     fact(`The best player so far: ${best.name}`, [
-      `${style(best.name)} is a neural network. It chooses among the moves the tuned rules suggest, and taught itself when to overrule them by playing the options out. One of them at a table of regulars gains <b>${size(best.mean)}</b> levels a round.${champ && fair ? ` Among ${r.champs.length} different characters it wins <b>${pct(champ.win.mean)}</b> of whole matches, where an equal share is ${pct(fair)}.` : ''}`,
+      `${style(best.name)} is a neural network. It chooses among the moves the tuned rules suggest, and taught itself when to overrule them by playing the options out. One of them at a table of regulars gains <b>${size(best.mean)}</b> levels a round${bigger ? `, and ${bigger.map(x => `${size(x.mean)} with ${x.players} players`).join(' or ')}` : ''}.${champ && fair ? ` Among ${r.champs.length} different characters it wins <b>${pct(champ.win.mean)}</b> of whole matches, where an equal share is ${pct(fair)}.` : ''}`,
       `It is also the best answer at <b>${tables} of ${f.who.length - 1}</b> other tables, whatever style the rest of the table plays${safe ? ', and nobody else does better at a table full of them' : ''}. <a href="#town">Watch it take over a town</a>`,
       ...(deep?.diff > deep?.ci ? [`With time to think each move through it gains another <b>${size(deep.diff)}</b>. That version is the coach on the <a href="#play">Play</a> page, and the toughest opponent there.`] : []),
     ], diverge(rows.map(x => ({ name: style(x.name), value: x.mean, ci: x.ci, tip: `<b>${style(x.name)}</b>, ${plus(x.mean)} ± ${x.ci.toFixed(2)} levels a round<br>${people.find(p => p.name === x.name)?.about ?? ''}` })), { label: 'What one player gains by style', show: plus, left: 170 }), cap(`Levels a round for one player who switches to this style, when everybody else plays like ${style(f.who[0])}`));
@@ -137,5 +137,18 @@ export function found(r, people) {
     ], t);
   }
 
+  if (r.sizes && r.findings && r.balance) {
+    const win = [7, 8, 9].map(n => r.balance.find(b => b.players === n)?.landlord), clear = x => Math.abs(x.mean) > x.ci;
+    const ideas = r.findings.map(f => ({ name: f.title, at: [{ mean: f.diff, ci: f.ci }, ...(r.sizes[f.title] ?? [])] })).filter(x => x.at.length === 3 && x.at.some(clear));
+    const moved = x => Math.max(...x.at.slice(1).map(y => Math.abs(y.mean - x.at[0].mean) - Math.hypot(y.ci, x.at[0].ci)));
+    const firm = ideas.filter(x => x.at.every(y => y.mean > y.ci)), turned = ideas.filter(x => x.at[0].mean > -x.at[0].ci && x.at.slice(1).every(y => y.mean < -y.ci));
+    const t = el(`<table class="habits"><thead><tr><th>Players</th>${[7, 8, 9].map(n => `<th class="r">${n}</th>`).join('')}</tr></thead><tbody><tr><td>Landlords win</td>${win.map(v => `<td class="r"><b>${pct(v)}</b></td>`).join('')}</tr></tbody></table>`);
+    ideas.sort((a, b) => moved(b) - moved(a)).filter(x => moved(x) > 0.02).slice(0, 6)
+      .forEach(x => t.lastChild.append(el(`<tr><td>${x.name}</td>${x.at.map(y => `<td class="r ${clear(y) ? '' : 'dim'}" title="± ${y.ci.toFixed(3)}">${plus(y.mean)}</td>`).join('')}</tr>`)));
+    fact('Eight players play a different game', [
+      `Three friends instead of two make it four against four, and landlords win <b>${pct(win[1])}</b> of the rounds.`,
+      `${firm.length} of the ideas below help at every table. These here change the most.${turned.length ? ` ${turned.map(x => `“${x.name}”`).join(' and ')} even turns into a mistake with 8 or 9 players.` : ''}`,
+    ], t, cap('Levels a round for whoever follows the idea; grey means no clear effect'));
+  }
   return out;
 }

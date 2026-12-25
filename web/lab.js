@@ -7,11 +7,11 @@ const WHO = { seat: 'one player', landlord: 'the landlord', friend: 'the friends
 const effect = f => `${signed(f.diff)} <span class="dim">± ${f.ci.toFixed(2)}</span>`;
 const verdict = f => (Math.abs(f.diff) <= f.ci ? 'no clear effect' : f.diff > 0 ? 'helps' : 'hurts');
 
-function finding(f, scale) {
-  const tip = `<b>${signed(f.diff, 3)} levels a round</b> (95% interval ± ${f.ci.toFixed(3)})<br>${WHO[f.scope]} wins ${pct(f.winFrom)} → ${pct(f.winTo)}<br>${f.n.toLocaleString('en')} deals, each played both ways`;
+function finding(f, scale, sizes = []) {
+  const tip = `<b>${signed(f.diff, 3)} levels a round</b> (95% interval ± ${f.ci.toFixed(3)})<br>${WHO[f.scope]} wins ${pct(f.winFrom)} → ${pct(f.winTo)}<br>${f.n.toLocaleString('en')} deals, each played both ways${sizes.map(x => `<br>with ${x.players} players ${signed(x.mean, 3)} ± ${x.ci.toFixed(3)}`).join('')}`;
   const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
   row.dataset.id = f.title;
-  row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
+  row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip, sizes));
   row.querySelector('.go').append(el(`<a href="#lab?${new URLSearchParams({ scope: f.scope, field: f.field || 'rules', base: f.without, variant: f.with })}">Try it</a>`));
   return row;
 }
@@ -32,14 +32,15 @@ export function playbook(root, query) {
     const body = page.querySelector('.body');
     page.querySelector('.facts').append(pocket(r), ...found(r, people));
     if (!r.findings) { body.textContent = 'No results yet. Run: ff report'; return; }
-    const scale = range(r.findings.map(f => ({ mean: f.diff, ci: f.ci })));
-    const best = r.findings.filter(f => Math.abs(f.diff) > f.ci);
+    const sizes = f => r.sizes?.[f.title] ?? [];
+    const scale = range(r.findings.flatMap(f => [{ mean: f.diff, ci: f.ci }, ...sizes(f)]));
+    const best = r.findings.filter(f => Math.abs(f.diff) > f.ci), firm = best.filter(f => sizes(f).length && sizes(f).every(x => x.mean * Math.sign(f.diff) > x.ci));
     body.append(el('<h2 class="big">Ideas, one by one</h2>'), el('<p>Each idea was tested by playing the same deals twice: once ignoring it, once following it, with everything else unchanged. The effect is in levels a round for the side that follows it.</p>'),
-      el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.</p>`));
+      el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.${firm.length ? ` The small 8 and 9 show the same idea at tables of that size, where ${firm.length === best.length ? 'all of them' : firm.length + ' of the ' + best.length} hold too.` : ''}</p>`));
     for (const g of [...new Set(r.findings.map(f => f.group))]) {
       body.append(el(`<h2>${g}</h2>`));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Idea</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
-      r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => t.querySelector('tbody').append(finding(f, scale)));
+      r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => t.querySelector('tbody').append(finding(f, scale, sizes(f))));
       body.append(t);
     }
     if (query.get('see')) evidence(query.get('see'));
@@ -157,8 +158,9 @@ export function lab(root, query) {
     if (r.versus) {
       body.append(el('<h2>Head to head</h2>'), el('<p>Somebody switches strategy while everyone else plays the tuned rules, on the same deals.</p>'));
       const t = el('<div class="wide"><table class="find"><thead><tr><th>Switch</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
-      const scale = range(r.versus.map(f => ({ mean: f.diff, ci: f.ci })));
-      r.versus.forEach(f => t.querySelector('tbody').append(finding(f, scale)));
+      const sizes = f => r.sizes?.[f.title] ?? [];
+      const scale = range(r.versus.flatMap(f => [{ mean: f.diff, ci: f.ci }, ...sizes(f)]));
+      r.versus.forEach(f => t.querySelector('tbody').append(finding(f, scale, sizes(f))));
       body.append(t);
     }
     if (r.curve?.length > 1) body.append(...learning(r.curve));
