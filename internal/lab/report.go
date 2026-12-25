@@ -1,0 +1,185 @@
+package lab
+
+import (
+	"context"
+	"math/rand/v2"
+	"sync"
+
+	"ffl/internal/bot"
+	"ffl/internal/game"
+)
+
+// Principle is a strategy idea as a paired experiment. Without is play that
+// ignores the idea, With follows it; both are changes to the tuned weights.
+type Principle struct {
+	ID      string `json:"id"`
+	Group   string `json:"group"`
+	Title   string `json:"title"`
+	Why     string `json:"why"`
+	Scope   Scope  `json:"scope"`
+	Without string `json:"without"`
+	With    string `json:"with"`
+}
+
+// Finding is a measured principle.
+type Finding struct {
+	Principle
+	N       int     `json:"n"`
+	Diff    float64 `json:"diff"`
+	CI      float64 `json:"ci"`
+	WinFrom float64 `json:"winFrom"`
+	WinTo   float64 `json:"winTo"`
+	PtsFrom float64 `json:"ptsFrom"`
+	PtsTo   float64 `json:"ptsTo"`
+}
+
+// Untuned are the hand-set weights the tuning started from.
+const Untuned = "DeclareAt=10.5,CallRank=3,CallDead=1,CallSame=0,CallLen=0.3,CallHeld=0.5,KeepTop=9,KeepPair=1.5,WillBeat=0.8,Throw=0.9,Reveal=6,RevealRace=3,DrawP=-2"
+
+func (p Principle) Measure(cfg *game.Config, from uint64, n int) (Finding, error) {
+	e := Experiment{Cfg: cfg, Scope: p.Scope, From: from, N: n}
+	var err error
+	for _, x := range []struct {
+		to   *Strategy
+		spec string
+	}{{&e.Field, "rules"}, {&e.Base, "rules:" + p.Without}, {&e.Variant, "rules:" + p.With}} {
+		if *x.to, err = Parse(x.spec); err != nil {
+			return Finding{}, err
+		}
+	}
+	return FindingOf(p, &e), nil
+}
+
+// FindingOf runs an experiment and sums it up.
+func FindingOf(p Principle, e *Experiment) Finding {
+	c := e.Run(context.Background(), nil)
+	return Finding{p, e.N, c.Diff.Mean(), c.Diff.CI(), c.BaseWin.Mean(), c.VarWin.Mean(), c.BasePts.Mean(), c.VarPts.Mean()}
+}
+
+// Standing is a strategy's result in the league.
+type Standing struct {
+	Name  string  `json:"name"`
+	Label string  `json:"label"`
+	Mean  float64 `json:"mean"` // levels per round for its side
+	CI    float64 `json:"ci"`
+	Win   float64 `json:"win"`
+	N     int     `json:"n"`
+}
+
+// League deals the strategies to random seats, round after round.
+func League(cfg *game.Config, names []string, from uint64, n int) ([]Standing, error) {
+	var ss []Strategy
+	for _, name := range names {
+		s, err := Parse(name)
+		if err != nil {
+			return nil, err
+		}
+		ss = append(ss, s)
+	}
+	swing, win := make([]Stat, len(ss)), make([]Stat, len(ss))
+	var mu sync.Mutex
+	Parallel(context.Background(), n, 1, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			seed := from + uint64(i)
+			r := rand.New(rand.NewPCG(seed, 17))
+			who := make([]int, cfg.Players)
+			bots := make([]bot.Bot, cfg.Players)
+			for p := range who {
+				who[p] = r.IntN(len(ss))
+				bots[p] = ss[who[p]].Make(seed*64 + uint64(p))
+			}
+			st := Deal(cfg, seed)
+			Play(st, func(v game.View) bot.Bot { return bots[v.Seat] })
+			// One number per strategy and round, as seats on a side share a result.
+			mu.Lock()
+			for k := range ss {
+				var a, b Stat
+				for p, w := range who {
+					if w == k {
+						x := st.Result.SwingFor(p)
+						a.Add(x)
+						if x > 0 {
+							b.Add(1)
+						} else {
+							b.Add(0)
+						}
+					}
+				}
+				if a.N > 0 {
+					swing[k].Add(a.Mean())
+					win[k].Add(b.Mean())
+				}
+			}
+			mu.Unlock()
+		}
+	})
+	out := make([]Standing, len(ss))
+	for k := range ss {
+		out[k] = Standing{Name: names[k], Mean: swing[k].Mean(), CI: swing[k].CI(), Win: win[k].Mean(), N: int(swing[k].N)}
+	}
+	return out, nil
+}
+
+// Balance is how a table size and kitty rule play out.
+type Balance struct {
+	Players  int       `json:"players"`
+	Kitty    string    `json:"kitty"` // multipliers: single/pair and up
+	N        int       `json:"n"`
+	Landlord float64   `json:"landlord"` // landlord team wins
+	CI       float64   `json:"ci"`
+	Points   float64   `json:"points"` // mean peasant points
+	Fair     int       `json:"fair"`   // peasant points that split the rounds closest to 50/50
+	Rows     []float64 `json:"rows"`   // share of rounds per result row
+}
+
+// MeasureBalance plays rounds with the rule-based bot in every seat.
+func MeasureBalance(players int, single, pair int, label string, from uint64, n int) Balance {
+	cfg := game.MustConfig(players)
+	cfg.KittySingle, cfg.KittyPair, cfg.KittyTriple, cfg.KittyTractor = single, pair, pair, pair
+	out := Balance{Players: players, Kitty: label, N: n, Rows: make([]float64, len(cfg.Rows))}
+	var win, pts Stat
+	hist := make([]int, 400)
+	b := bot.NewRules(bot.Default())
+	var mu sync.Mutex
+	Parallel(context.Background(), n, 0, func(lo, hi int) {
+		for i := lo; i < hi; i++ {
+			st := Deal(cfg, from+uint64(i))
+			Play(st, func(game.View) bot.Bot { return b })
+			r := st.Result
+			mu.Lock()
+			w := 0.0
+			if r.LandlordWon {
+				w = 1
+			}
+			win.Add(w)
+			pts.Add(float64(r.Points))
+			hist[min(len(hist)-1, r.Points/5)]++
+			out.Rows[r.Row]++
+			mu.Unlock()
+		}
+	})
+	for i := range out.Rows {
+		out.Rows[i] /= float64(n)
+	}
+	out.Landlord, out.CI, out.Points = win.Mean(), win.CI(), pts.Mean()
+	below, best := 0, n
+	for i, k := range hist {
+		if d := abs(2*below - n); d < best {
+			best, out.Fair = d, i*5
+		}
+		below += k
+	}
+	return out
+}
+
+func abs(x int) int { return max(x, -x) }
+
+// Report is everything the Lab and Playbook pages show.
+type Report struct {
+	Players  int        `json:"players"`
+	Seed     uint64     `json:"seed"`
+	Findings []Finding  `json:"findings"`
+	League   []Standing `json:"league"`
+	Versus   []Finding  `json:"versus"` // strategies against each other, one seat, same deals
+	Balance  []Balance  `json:"balance"`
+}

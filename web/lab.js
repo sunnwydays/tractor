@@ -1,0 +1,127 @@
+import { api, el, pct, signed, toast } from './table.js';
+import { dot, hideTip, range } from './charts.js';
+
+const WHO = { seat: 'one player', landlord: 'the landlord', friend: 'the friends', peasant: 'the peasants' };
+const report = () => fetch('data/report.json').then(r => r.json());
+const effect = f => `${signed(f.diff)} <span class="dim">± ${f.ci.toFixed(2)}</span>`;
+const verdict = f => (Math.abs(f.diff) <= f.ci ? 'no clear effect' : f.diff > 0 ? 'helps' : 'hurts');
+
+function finding(f, scale) {
+  const tip = `<b>${signed(f.diff, 3)} levels a round</b> (95% interval ± ${f.ci.toFixed(3)})<br>${WHO[f.scope]} wins ${pct(f.winFrom)} → ${pct(f.winTo)}<br>${f.n.toLocaleString('en')} deals, each played both ways`;
+  const row = el(`<tr><td class="t"><b>${f.title}</b>${f.why ? `<div class="dim">${f.why}</div>` : ''}</td><td class="d"></td><td class="r num">${effect(f)}<div class="dim">${verdict(f)}</div></td><td class="r num">${pct(f.winFrom)} → ${pct(f.winTo)}</td><td class="r go"></td></tr>`);
+  row.querySelector('.d').append(dot({ mean: f.diff, ci: f.ci }, scale, tip));
+  return row;
+}
+
+export function playbook(root) {
+  const page = el(`<div class="doc"><h1>Playbook</h1><p>Each idea was tested by playing the same deals twice: once ignoring it, once following it, with everything else unchanged. The effect is in levels per round for the side that follows it.</p><div class="body"></div></div>`);
+  root.append(page);
+  report().then(r => {
+    const body = page.querySelector('.body');
+    if (!r.findings) { body.textContent = 'No results yet. Run: ff report'; return; }
+    const scale = range(r.findings.map(f => ({ mean: f.diff, ci: f.ci })));
+    const best = [...r.findings].filter(f => Math.abs(f.diff) > f.ci).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+    page.querySelector('p').after(el(`<p class="dim">${best.length} of ${r.findings.length} ideas have a clear effect. Gold marks a clear effect; grey means the interval includes zero. Measured with ${r.players} players on deals never used for tuning.</p>`));
+    for (const g of [...new Set(r.findings.map(f => f.group))]) {
+      body.append(el(`<h2>${g}</h2>`));
+      const t = el('<div class="wide"><table class="find"><thead><tr><th>Idea</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
+      r.findings.filter(f => f.group === g).sort((a, b) => b.diff - a.diff).forEach(f => {
+        const row = finding(f, scale);
+        row.querySelector('.go').append(el(`<a href="#lab?scope=${f.scope}&base=${encodeURIComponent(f.without)}&variant=${encodeURIComponent(f.with)}">Try it</a>`));
+        t.querySelector('tbody').append(row);
+      });
+      body.append(t);
+    }
+  }).catch(e => toast(e.message));
+  return hideTip;
+}
+
+export function lab(root, query) {
+  const page = el(`<div class="doc"><h1>Lab</h1><p>Change how someone plays, replay the same deals, and see what it is worth in levels per round.</p>
+    <section class="exp"><form><div class="cols"><label>Who changes <select name="scope">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label>Players <select name="players"><option>7</option><option>8</option><option>9</option></select></label>
+    <label>Deals <select name="n"><option value="2000">2,000</option><option value="10000" selected>10,000</option><option value="50000">50,000</option></select></label></div>
+    <div class="two"><div><h3>From</h3><div class="ch" data-k="base"></div></div><div><h3>To</h3><div class="ch" data-k="variant"></div></div></div>
+    <button class="main">Run</button></form><div class="live" aria-live="polite"></div></section>
+    <div class="body"></div></div>`);
+  root.append(page);
+  const form = page.querySelector('form'), live = page.querySelector('.live');
+  let weights = [], src = null;
+
+  api('weights').then(w => {
+    weights = w;
+    const init = { base: query.get('base') ?? '', variant: query.get('variant') ?? 'BuryVoid=0' };
+    if (query.get('scope')) form.scope.value = query.get('scope');
+    else form.scope.value = 'landlord';
+    for (const k in init) {
+      const box = page.querySelector(`[data-k=${k}]`);
+      const add = (name, value) => {
+        const row = el(`<div class="chg"><select aria-label="Weight">${weights.map(x => `<option>${x.name}</option>`).join('')}</select><input aria-label="Value" size="6"><button type="button" aria-label="Remove">×</button><div class="dim"></div></div>`);
+        const sel = row.querySelector('select'), inp = row.querySelector('input');
+        const doc = () => { const x = weights.find(q => q.name === sel.value); row.querySelector('.dim').textContent = `${x.doc}. Tuned: ${x.value}`; if (inp.dataset.auto) inp.value = x.value; };
+        sel.value = name; inp.value = value ?? weights.find(q => q.name === name).value;
+        sel.onchange = () => { inp.dataset.auto = '1'; doc(); };
+        row.querySelector('button').onclick = () => { row.remove(); note(); };
+        doc();
+        box.querySelector('.rows').append(row); note();
+      };
+      const note = () => { box.querySelector('.none').hidden = !!box.querySelector('.chg'); };
+      box.append(el('<div class="rows"></div>'), el('<div class="dim none">The tuned strategy, unchanged</div>'));
+      const more = el('<button type="button">Change a weight</button>');
+      more.onclick = () => add('Tempo');
+      box.append(more);
+      init[k].split(',').filter(Boolean).forEach(c => add(...c.split('=')));
+    }
+    if (query.get('variant') !== null) form.requestSubmit();
+  }).catch(e => toast(e.message));
+
+  const spec = k => { const c = [...page.querySelectorAll(`[data-k=${k}] .chg`)].map(r => r.querySelector('select').value + '=' + r.querySelector('input').value); return 'rules' + (c.length ? ':' + c.join(',') : ''); };
+
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (src) src.close();
+    const q = new URLSearchParams({ scope: form.scope.value, players: form.players.value, n: form.n.value, field: 'rules', base: spec('base'), variant: spec('variant'), seed: 7000000 + Math.floor(Math.random() * 1e6) * 100 });
+    src = new EventSource('/api/experiment?' + q);
+    const who = WHO[form.scope.value], mine = src;
+    const stop = () => { mine.close(); if (src === mine) src = null; };
+    src.onmessage = m => {
+      const p = JSON.parse(m.data);
+      if (p.error) { live.textContent = p.error; stop(); return; }
+      const f = { diff: p.diff, ci: p.ci }, over = p.done >= p.n;
+      const w = Math.max(0.1, Math.abs(p.diff) + p.ci) * 1.2;
+      live.replaceChildren(el(`<div><div class="chance"><b class="num">${signed(p.diff)}</b><span class="dim">± ${p.ci.toFixed(2)} levels a round for ${who}${over ? ': ' + verdict(f) : ''}</span></div></div>`), dot({ mean: p.diff, ci: p.ci }, [-w, w], `${signed(p.diff, 3)} ± ${p.ci.toFixed(3)}`),
+        el(`<div class="dim num">Wins ${(p.baseWin * 100).toFixed(1)}% → ${(p.varWin * 100).toFixed(1)}%. Peasant points ${p.basePts.toFixed(0)} → ${p.varPts.toFixed(0)}. ${p.done.toLocaleString('en')} of ${p.n.toLocaleString('en')} deals, ${p.seconds.toFixed(1)} s</div>`));
+      if (over) stop();
+    };
+    src.onerror = () => { if (src === mine) { live.append(el('<div>The run stopped. Is the server still running?</div>')); stop(); } };
+  };
+
+  report().then(r => {
+    const body = page.querySelector('.body');
+    if (r.league) {
+      body.append(el('<h2>League</h2>'), el('<p>Strategies are dealt to random seats, so allies and opponents are mixed. The score is the average levels a round for the side each one was on.</p>'));
+      const t = el('<div class="wide"><table class="find"><thead><tr><th>Strategy</th><th>Levels a round</th><th class="r"></th><th class="r">Side wins</th></tr></thead><tbody></tbody></table></div>');
+      const scale = range(r.league.map(x => ({ mean: x.mean, ci: x.ci })));
+      [...r.league].sort((a, b) => b.mean - a.mean).forEach(x => {
+        const row = el(`<tr><td><b>${x.label}</b></td><td class="d"></td><td class="r num">${signed(x.mean)} <span class="dim">± ${x.ci.toFixed(2)}</span></td><td class="r num">${pct(x.win)}</td></tr>`);
+        row.querySelector('.d').append(dot(x, scale, `<b>${x.label}</b><br>${signed(x.mean, 3)} ± ${x.ci.toFixed(3)} levels a round over ${x.n.toLocaleString('en')} rounds`));
+        t.querySelector('tbody').append(row);
+      });
+      body.append(t);
+    }
+    if (r.versus) {
+      body.append(el('<h2>Head to head</h2>'), el('<p>One player switches strategy while the other seats play the tuned rules, on the same deals.</p>'));
+      const t = el('<div class="wide"><table class="find"><thead><tr><th>Switch</th><th>Effect, levels a round</th><th class="r"></th><th class="r">Side wins</th><th></th></tr></thead><tbody></tbody></table></div>');
+      const scale = range(r.versus.map(f => ({ mean: f.diff, ci: f.ci })));
+      r.versus.forEach(f => t.querySelector('tbody').append(finding(f, scale)));
+      body.append(t);
+    }
+    if (r.balance) {
+      body.append(el('<h2>Are the rules fair?</h2>'), el('<p>Every seat plays the tuned rules. The fair target is the number of peasant points that would split the rounds 50/50; the house rule is 120.</p>'));
+      const t = el('<div class="wide"><table><thead><tr><th>Players</th><th>Kitty on the last trick</th><th class="r">Landlord team wins</th><th class="r">Peasant points</th><th class="r">Fair target</th></tr></thead><tbody></tbody></table></div>');
+      r.balance.forEach(b => t.querySelector('tbody').append(el(`<tr><td>${b.players}</td><td>${b.kitty}</td><td class="r">${(b.landlord * 100).toFixed(1)}% <span class="dim">± ${(b.ci * 100).toFixed(1)}</span></td><td class="r">${b.points.toFixed(0)}</td><td class="r"><b>${b.fair}</b></td></tr>`)));
+      body.append(t);
+    }
+  }).catch(e => toast(e.message));
+  return () => { hideTip(); if (src) src.close(); };
+}
