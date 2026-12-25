@@ -26,9 +26,17 @@ func fixed(name string, b bot.Bot) Strategy {
 	return Strategy{name, func(uint64) bot.Bot { return b }}
 }
 
+// Named holds more strategies for Parse, such as networks still being trained.
+var Named = map[string]Strategy{}
+
 // Parse reads "greedy", "rules" or "rules:BuryVoid=0,Tempo=3", and "search" or
 // "search40:BuryVoid=0", where 40 is the number of dealt worlds per decision.
+// "learned" uses its networks for everything, "learned:call+bury" only for those.
+// "told" and "allseeing" cheat: they know the friends, or every hand.
 func Parse(spec string) (Strategy, error) {
+	if s, ok := Named[spec]; ok {
+		return s, nil
+	}
 	name, changes, _ := strings.Cut(spec, ":")
 	switch name {
 	case "greedy":
@@ -36,6 +44,12 @@ func Parse(spec string) (Strategy, error) {
 	case "rules":
 		w, err := bot.Default().With(changes)
 		return fixed(spec, bot.NewRules(w)), err
+	case "learned":
+		nets, err := bot.Trained().Only(changes)
+		return fixed(spec, bot.NewLearned(nets)), err
+	case "told", "allseeing":
+		w, err := bot.Default().With(changes)
+		return fixed(spec, &bot.Oracle{Rules: bot.NewRules(w), Hands: name == "allseeing"}), err
 	}
 	if num, ok := strings.CutPrefix(name, "search"); ok {
 		worlds := 40
@@ -114,7 +128,11 @@ func Deal(cfg *game.Config, seed uint64) *game.State {
 func Play(s *game.State, pick func(v game.View) bot.Bot) {
 	for s.Phase != game.Done {
 		v := s.View(s.ToAct)
-		a := pick(v).Act(v)
+		b := pick(v)
+		if _, ok := b.(*bot.Oracle); ok {
+			v = s.OpenView(s.ToAct)
+		}
+		a := b.Act(v)
 		if err := s.Apply(&a); err != nil {
 			panic(fmt.Sprintf("seed %d %v: illegal %+v", s.Seed, s.Phase, a))
 		}

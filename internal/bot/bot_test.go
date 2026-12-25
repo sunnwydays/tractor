@@ -8,7 +8,21 @@ import (
 )
 
 func bots() map[string]Bot {
-	return map[string]Bot{"greedy": Greedy{}, "rules": NewRules(Default())}
+	with := func(changes string) *Rules {
+		w, err := Default().With(changes)
+		if err != nil {
+			panic(err)
+		}
+		return NewRules(w)
+	}
+	return map[string]Bot{
+		"greedy":    Greedy{},
+		"rules":     with(""),
+		"forgetful": with("MemTrump=0,MemHigh=0,MemLow=0,MemVoid=0"),
+		"daring":    with("DeclareAt=0,DeclareJ=5,DeclareA=-5,SoloAt=20,Hedge=1,Reveal=8,CallLate=20,Throw=0.02"),
+		"learned":   NewLearned(Trained()),
+		"oracle":    &Oracle{with(""), true}, // blind like the others unless it gets an OpenView
+	}
 }
 
 // Every action must be legal, and must not change when the cards the seat
@@ -103,6 +117,10 @@ func benchRound(b *testing.B, bot Bot) {
 
 func BenchmarkGreedyRound(b *testing.B) { benchRound(b, Greedy{}) }
 func BenchmarkRulesRound(b *testing.B)  { benchRound(b, NewRules(Default())) }
+func BenchmarkLearnedRound(b *testing.B) {
+	r := rand.New(rand.NewPCG(1, 1))
+	benchRound(b, NewLearned(NewNets(96, 32, r, game.Deal, game.Bury, game.CallPhase, game.PlayPhase)))
+}
 
 // The search bot must play legal rounds, the same way for the same seed.
 func TestSearchIsLegalAndRepeatable(t *testing.T) {

@@ -14,9 +14,9 @@ import (
 )
 
 func main() {
-	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report}
+	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "learn": learnCmd}
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|tune|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|learn|tune|report [flags]")
 		os.Exit(2)
 	}
 	if err := cmds[os.Args[1]](os.Args[2:]); err != nil {
@@ -33,7 +33,11 @@ func compare(args []string) error {
 	players := fs.Int("players", 7, "7, 8 or 9")
 	n := fs.Int("n", 10000, "deals")
 	from := fs.Uint64("seed", 1_000_000, "first seed")
+	nets := fs.String("nets", "", "folder with networks to call \"new\"")
 	fs.Parse(args)
+	if err := tryNets(*nets); err != nil {
+		return err
+	}
 	cfg, err := game.NewConfig(*players)
 	if err != nil {
 		return err
@@ -90,5 +94,18 @@ func tune(args []string) error {
 		}
 		fmt.Println("weights:", out)
 	}
+	return nil
+}
+
+// tryNets lets a command play networks from a folder as the strategy "new".
+func tryNets(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	nets, err := bot.LoadNets(os.DirFS(dir))
+	if err != nil {
+		return err
+	}
+	lab.Named["new"] = lab.Strategy{Name: "new", Make: func(uint64) bot.Bot { return bot.NewLearned(nets) }}
 	return nil
 }
