@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"math"
@@ -15,9 +16,9 @@ import (
 )
 
 func main() {
-	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "match": match, "learn": learnCmd, "tells": tells, "habits": habits, "evolve": evolve}
+	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "match": match, "learn": learnCmd, "tells": tells, "habits": habits, "evolve": evolve, "puzzles": puzzles}
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|habits|tells|learn|tune|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|puzzles|habits|tells|learn|tune|report [flags]")
 		os.Exit(2)
 	}
 	if err := cmds[os.Args[1]](os.Args[2:]); err != nil {
@@ -262,4 +263,29 @@ func tryNets(dir string) error {
 	}
 	lab.Named["new"] = lab.Strategy{Name: "new", Make: func(uint64) bot.Bot { return bot.NewLearned(nets) }}
 	return nil
+}
+
+// puzzles looks for positions worth training on and saves them for the app.
+func puzzles(args []string) error {
+	fs := flag.NewFlagSet("puzzles", flag.ExitOnError)
+	n := fs.Int("n", 150, "puzzles of each kind")
+	budget := fs.Duration("time", 5*time.Minute, "stop looking after this long")
+	out := fs.String("out", "web/data/puzzles.json", "file to write")
+	from := fs.Uint64("seed", 600_000_000, "first round to look through")
+	fs.Parse(args)
+	ctx, stop := context.WithTimeout(context.Background(), *budget)
+	defer stop()
+	last := time.Now()
+	ps := lab.Puzzles(ctx, *from, *n, func(plays, friends int) {
+		if time.Since(last) > 5*time.Second {
+			last = time.Now()
+			fmt.Printf("%d plays, %d friends\n", plays, friends)
+		}
+	})
+	b, err := json.Marshal(ps)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d puzzles, %d KB\n", len(ps), len(b)/1024)
+	return os.WriteFile(*out, append(b, '\n'), 0o644)
 }
