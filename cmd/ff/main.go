@@ -15,9 +15,9 @@ import (
 )
 
 func main() {
-	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "learn": learnCmd, "tells": tells, "habits": habits}
+	cmds := map[string]func([]string) error{"compare": compare, "tune": tune, "serve": serve, "report": report, "match": match, "learn": learnCmd, "tells": tells, "habits": habits, "evolve": evolve}
 	if len(os.Args) < 2 || cmds[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|habits|tells|learn|tune|report [flags]")
+		fmt.Fprintln(os.Stderr, "usage: ff serve|compare|match|evolve|habits|tells|learn|tune|report [flags]")
 		os.Exit(2)
 	}
 	if err := cmds[os.Args[1]](os.Args[2:]); err != nil {
@@ -98,6 +98,41 @@ func tune(args []string) error {
 	return nil
 }
 
+// match plays whole matches: one player with each given strategy, the others
+// with the field's.
+func match(args []string) error {
+	fs := flag.NewFlagSet("match", flag.ExitOnError)
+	field := fs.String("field", "rules", "strategy of everyone else")
+	players := fs.Int("players", 7, "7, 8 or 9")
+	n := fs.Int("n", 2000, "matches")
+	from := fs.Uint64("seed", 1_000_000, "first seed")
+	fs.Parse(args)
+	cfg, err := game.NewConfig(*players)
+	if err != nil {
+		return err
+	}
+	other, err := lab.Parse(*field)
+	if err != nil {
+		return err
+	}
+	for _, spec := range append([]string{*field}, fs.Args()...) {
+		s, err := lab.Parse(spec)
+		if err != nil {
+			return err
+		}
+		table := []lab.Strategy{s}
+		for len(table) < *players {
+			table = append(table, other)
+		}
+		start := time.Now()
+		m := lab.PlayMatches(context.Background(), cfg, table, *from, *n, nil)
+		p, k := float64(m.Wins[0])/float64(m.N), float64(m.N)
+		fmt.Printf("%-40s wins %.1f%% ±%.1f of matches, %.1f rounds each, %.2f J penalties  (%s)\n", spec, 100*p,
+			196*math.Sqrt(p*(1-p)/k), float64(m.Rounds)/k, float64(m.Penalties)/k, time.Since(start).Round(time.Millisecond))
+	}
+	return nil
+}
+
 // tells fits what gives a hidden friend away and tests it on other rounds.
 func tells(args []string) error {
 	fs := flag.NewFlagSet("tells", flag.ExitOnError)
@@ -164,6 +199,54 @@ func habits(args []string) error {
 			fmt.Printf("%9.1f ±%-5.1f", h.Mean[i], h.CI[i])
 		}
 		fmt.Println(" ", h.Unit)
+	}
+	return nil
+}
+
+// evolve lets a town of players copy whoever does well. The first strategy
+// starts with nearly everybody.
+func evolve(args []string) error {
+	fs := flag.NewFlagSet("evolve", flag.ExitOnError)
+	players := fs.Int("players", 7, "7, 8 or 9")
+	gens := fs.Int("generations", 30, "generations")
+	deals := fs.Int("deals", 600, "deals per generation")
+	press := fs.Float64("press", 4, "how fast success is copied")
+	mutate := fs.Float64("mutate", 0.01, "share of players who try something at random")
+	seed := fs.Uint64("seed", 400_000_000, "first deal")
+	nets := fs.String("nets", "", "folder with networks to call \"new\"")
+	fs.Parse(args)
+	if err := tryNets(*nets); err != nil {
+		return err
+	}
+	cfg, err := game.NewConfig(*players)
+	if err != nil {
+		return err
+	}
+	t := &lab.Town{Cfg: cfg, Deals: *deals, Press: *press, Mutate: *mutate, Seed: *seed}
+	for _, spec := range fs.Args() {
+		s, err := lab.Parse(spec)
+		if err != nil {
+			return err
+		}
+		t.Who = append(t.Who, s)
+	}
+	if len(t.Who) < 2 {
+		return fmt.Errorf("name at least two strategies")
+	}
+	for i := range t.Who {
+		t.Share = append(t.Share, 0.02)
+		if i == 0 {
+			t.Share[0] = 1 - 0.02*float64(len(t.Who)-1)
+		}
+		fmt.Printf("%d: %s\n", i, t.Who[i].Name)
+	}
+	for g := 0; g < *gens; g++ {
+		x := t.Step(context.Background())
+		fmt.Printf("%3d ", g)
+		for i := range x.Share {
+			fmt.Printf("  %3.0f%% %+.2f", 100*x.Share[i], x.Score[i])
+		}
+		fmt.Printf("   landlord wins %.0f%%, %.0f points\n", 100*x.Landlord, x.Points)
 	}
 	return nil
 }

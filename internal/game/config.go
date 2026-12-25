@@ -43,13 +43,21 @@ func NewConfig(players int) (*Config, error) {
 		return nil, fmt.Errorf("no setup for %d players (7, 8 or 9)", players)
 	}
 	step := 20 * t[0]
-	return &Config{
+	c := &Config{
 		Players: players, Decks: t[0], Kitty: t[1], Friends: t[2],
 		StartLevel: 3, MustDefend: []int{10, 11, 14}, FriendsPass: true, JPenalty: true,
 		NoFaceRedeal: true, AllowSolo: true, SoloMult: 2,
 		KittySingle: 2, KittyPair: 4, KittyTriple: 4, KittyTractor: 4,
-		Rows: [7]int{0, 5, step, 2 * step, 3 * step, 4 * step, 5 * step},
-	}, nil
+	}
+	c.SetTarget(2 * step)
+	return c, nil
+}
+
+// SetTarget makes the peasants win from target points on. The other results
+// keep their distances.
+func (c *Config) SetTarget(target int) {
+	step := 20 * c.Decks
+	c.Rows = [7]int{0, 5, target - step, target, target + step, target + 2*step, target + 3*step}
 }
 
 func MustConfig(players int) *Config {
