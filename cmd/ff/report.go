@@ -14,7 +14,7 @@ import (
 )
 
 // reporter measures the parts of the report. n is the deals per finding, slow
-// those for anything with the search bot.
+// those for anything that simulates its moves.
 type reporter struct {
 	lab.Report
 	cfg     *game.Config
@@ -26,7 +26,7 @@ var reportParts = []struct {
 	run  func(*reporter) error
 }{
 	{"findings", (*reporter).findings}, {"versus", (*reporter).versus}, {"league", (*reporter).league}, {"balance", (*reporter).balance},
-	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing},
+	{"tells", (*reporter).tells}, {"showing", (*reporter).showing}, {"calling", (*reporter).calling}, {"knowing", (*reporter).knowing}, {"thinking", (*reporter).thinking},
 	{"habits", (*reporter).habits}, {"solo", (*reporter).solo}, {"fields", (*reporter).fields}, {"champs", (*reporter).champs}, {"atj", (*reporter).atJ}, {"curve", (*reporter).curve},
 }
 
@@ -41,7 +41,7 @@ func report(args []string) error {
 	out := fs.String("out", "web/data/report.json", "file to update")
 	only := fs.String("only", strings.Join(all, ","), "parts to measure")
 	n := fs.Int("n", 20000, "deals per finding")
-	slow := fs.Int("search", 1200, "deals per comparison with the search bot")
+	slow := fs.Int("search", 1200, "deals per comparison with a bot that simulates")
 	from := fs.Uint64("seed", 500_000_000, "first seed, apart from every tuning seed")
 	fs.Parse(args)
 	r := reporter{cfg: game.MustConfig(7), n: *n, slow: *slow}
@@ -124,7 +124,9 @@ func (r *reporter) findings() error {
 func (r *reporter) versus() (err error) {
 	r.Versus, err = r.compare([]versus{
 		{"The tuned rules instead of the simple bot", lab.Seat, "rules", "greedy", "rules"},
+		{"Simulating every move instead of the tuned rules", lab.Seat, "rules", "rules", "search40"},
 		{"The self-taught network instead of the tuned rules", lab.Seat, "rules", "rules", "learned"},
+		{"The network instead of simulating every move", lab.Seat, "rules", "search40", "learned"},
 		{"The network as landlord", lab.Landlord, "rules", "rules", "learned"},
 		{"As landlord, only its friend calls", lab.Landlord, "rules", "rules", "learned:call"},
 		{"As landlord, only its bury", lab.Landlord, "rules", "rules", "learned:bury"},
@@ -132,15 +134,13 @@ func (r *reporter) versus() (err error) {
 		{"As landlord, its bury on top of its calls and card play", lab.Landlord, "rules", "learned:call+play", "learned"},
 		{"The network as the friends", lab.Friend, "rules", "rules", "learned"},
 		{"The network as the peasants", lab.Peasant, "rules", "rules", "learned"},
-		{"Simulating every move instead of the tuned rules", lab.Seat, "rules", "rules", "search40"},
-		{"Simulating every move instead of asking the network", lab.Seat, "rules", "learned", "search40"},
 	}, 100, r.n)
 	return err
 }
 
 func (r *reporter) league() error {
-	names := []string{"greedy", "rules:" + lab.Untuned, "rules", "search20", "learned"}
-	labels := []string{"Simple", "Hand-set rules", "Tuned rules", "Search", "Self-taught network"}
+	names := []string{"greedy", "rules:" + lab.Untuned, "rules", "search160", "learned", "think160"}
+	labels := []string{"Simple", "Hand-set rules", "Tuned rules", "Rules that simulate", "Self-taught network", "Network that simulates"}
 	l, err := lab.League(r.cfg, names, r.seeds(200), r.slow*2)
 	if err != nil {
 		return err
@@ -198,6 +198,20 @@ func (r *reporter) knowing() (err error) {
 		{"Try every move with all hands open", lab.Seat, "rules", "rules", "allseeing"},
 	}, 420, r.n*2)
 	return err
+}
+
+func (r *reporter) thinking() error {
+	r.Thinking = nil
+	for _, worlds := range []int{10, 40, 160} {
+		d, err := lab.StudyDepth(r.cfg, worlds, r.seeds(480), r.slow)
+		if err != nil {
+			return err
+		}
+		show(d.Rules)
+		show(d.Network)
+		r.Thinking = append(r.Thinking, d)
+	}
+	return nil
 }
 
 func (r *reporter) habits() error {

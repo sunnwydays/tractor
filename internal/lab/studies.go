@@ -2,6 +2,7 @@ package lab
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"sync"
 
@@ -236,4 +237,22 @@ func StudyFields(cfg *game.Config, who []Character, from uint64, n int) (*Fields
 		out.Gain, out.Landlord = append(out.Gain, row), append(out.Landlord, wins.Mean())
 	}
 	return out, nil
+}
+
+// Depth is what playing ideas out on a number of possible deals before every
+// move adds to playing on instinct, for one player among the tuned rules.
+type Depth struct {
+	Worlds  int     `json:"worlds"`
+	Rules   Finding `json:"rules"`
+	Network Finding `json:"network"`
+}
+
+// StudyDepth plays n deals for the rules. The network gains less by thinking, so
+// it gets more deals.
+func StudyDepth(cfg *game.Config, worlds int, from uint64, n int) (Depth, error) {
+	d, err := Depth{Worlds: worlds}, error(nil)
+	if d.Rules, err = Compare(cfg, fmt.Sprintf("The rules, playing their ideas out on %d deals", worlds), Seat, "rules", "rules", fmt.Sprint("search", worlds), from, n); err == nil {
+		d.Network, err = Compare(cfg, fmt.Sprintf("The network, playing its ideas out on %d deals", worlds), Seat, "rules", "learned", fmt.Sprint("think", worlds), from, n*5/2)
+	}
+	return d, err
 }

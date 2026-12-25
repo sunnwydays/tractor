@@ -179,8 +179,9 @@ type Report struct {
 	Balance  []Balance       `json:"balance"`
 	Tells    *TellStudy      `json:"tells"`
 	Showing  []Showing       `json:"showing"`
-	Calling  []Finding       `json:"calling"` // the network's friend calls, by what the holders believe
-	Knowing  []Finding       `json:"knowing"` // what information is worth
+	Calling  []Finding       `json:"calling"`  // the network's friend calls, by what the holders believe
+	Knowing  []Finding       `json:"knowing"`  // what information is worth
+	Thinking []Depth         `json:"thinking"` // what playing moves out adds, by the deals tried
 	Habits   *HabitStudy     `json:"habits"`
 	Solo     []Solo          `json:"solo"`
 	Fields   *Fields         `json:"fields"`

@@ -32,20 +32,22 @@ export function range(rows) {
   return [lo - pad, hi + pad];
 }
 
-export function dot(r, [lo, hi], label) {
-  const W = 320, H = 26, x = v => ((v - lo) / (hi - lo)) * W;
-  const g = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'dot', role: 'img', 'aria-label': label });
+// more are the same effect at other table sizes, drawn as small numbers.
+export function dot(r, [lo, hi], label, more = []) {
+  const W = 320, H = more.length ? 38 : 26, x = v => ((v - lo) / (hi - lo)) * W;
+  const g = s('svg', { viewBox: `0 0 ${W} ${H}`, class: more.length ? 'dot tall' : 'dot', role: 'img', 'aria-label': label });
   const clear = Math.abs(r.mean) > r.ci;
   g.append(s('line', { x1: x(0), x2: x(0), y1: 0, y2: H, stroke: '#53605b', 'stroke-width': 1 }));
   g.append(s('line', { x1: x(r.mean - r.ci), x2: x(r.mean + r.ci), y1: H / 2, y2: H / 2, stroke: clear ? '#d9b25f' : '#87938e', 'stroke-width': 2, 'stroke-linecap': 'round' }));
   g.append(s('circle', { cx: x(r.mean), cy: H / 2, r: 5, fill: clear ? '#d9b25f' : '#87938e', stroke: '#101514', 'stroke-width': 2 }));
+  more.forEach((m, i) => g.append(s('text', { x: x(m.mean), y: i ? H - 1 : 10, class: 'axis', 'text-anchor': 'middle' }, m.players)));
   g.append(s('rect', { width: W, height: H, fill: 'transparent' }));
   hover(g, label);
   return g;
 }
 
 // lines draws chances over steps, from o.low to o.high (0 to 1), with a crosshair.
-// series: { name, points: [{ at, v, text }], color, width, end }; marks: { at, v, text }
+// series: { name, points: [{ at, v, ci, text }], color, width, end }; marks: { at, v, text }
 // o.pick is called with the step on a click, o.show writes the values.
 export function lines(series, o) {
   const W = o.width ?? 1360, H = o.height ?? 180, show = o.show ?? (v => Math.round(v * 100) + '%'), L = 44, R = o.right ?? 12, T = 14, B = o.ticks ? 26 : 8;
@@ -60,6 +62,10 @@ export function lines(series, o) {
   const ends = [];
   series.forEach(l => {
     g.append(s('path', { d: l.points.map((p, i) => (i ? (l.step ? `H${x(p.at).toFixed(1)}V` : `L${x(p.at).toFixed(1)} `) : `M${x(p.at).toFixed(1)} `) + y(p.v).toFixed(1)).join(''), fill: 'none', stroke: l.color ?? '#d9b25f', 'stroke-width': l.width ?? 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    l.points.filter(p => p.ci !== undefined).forEach(p => {
+      g.append(s('line', { x1: x(p.at), x2: x(p.at), y1: y(p.v - p.ci), y2: y(p.v + p.ci), stroke: l.color, 'stroke-width': 1.5 }));
+      g.append(s('circle', { cx: x(p.at), cy: y(p.v), r: 5, fill: l.color, stroke: INK.room, 'stroke-width': 2 }));
+    });
     const last = l.points.at(-1);
     if (l.end && last) ends.push({ y: y(last.v), l });
   });

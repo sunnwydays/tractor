@@ -13,16 +13,18 @@ export function found(r, people) {
   };
   const cap = text => el(`<div class="dim cap">${text}</div>`);
   const plus = v => signed(v, 2), size = v => Math.abs(v).toFixed(2);
+  const instinct = r.versus?.find(f => f.scope === 'seat' && f.without === 'rules' && f.with === 'learned');
   const style = name => { const c = people.find(x => x.name === name); return c ? `${name} ${c.style}` : name; };
 
   if (r.fields) {
     const f = r.fields, rows = f.who.map((name, k) => ({ name, ...f.gain[0][k] })).filter((_, k) => k).sort((a, b) => b.mean - a.mean), best = rows[0], k = f.who.indexOf(best.name);
     const tables = f.gain.filter((row, t) => t !== k && row.every((g, i) => i === k || i === t || g.mean < row[k].mean) && row[k].mean > row[k].ci).length;
     const champ = r.champs?.find(c => c.name === best.name), fair = r.champs && 1 / r.champs.length;
-    const safe = f.gain[k].every((g, i) => i === k || g.mean < g.ci), rival = r.versus?.find(v => v.without === 'learned' && v.with === 'search40');
+    const safe = f.gain[k].every((g, i) => i === k || g.mean < g.ci), deep = r.thinking?.at(-1).network;
     fact(`The best player so far: ${best.name}`, [
-      `${style(best.name)} is a neural network. It chooses among the moves the tuned rules suggest, and taught itself when to overrule them by playing the options out. One of them at a table of regulars gains <b>${size(best.mean)}</b> levels a round${rival && Math.abs(rival.diff) <= rival.ci ? ', as much as somebody who first tries out every move on 40 possible deals' : ''}.${champ && fair ? ` Among ${r.champs.length} different characters it wins <b>${pct(champ.win.mean)}</b> of whole matches, where an equal share is ${pct(fair)}.` : ''}`,
+      `${style(best.name)} is a neural network. It chooses among the moves the tuned rules suggest, and taught itself when to overrule them by playing the options out. One of them at a table of regulars gains <b>${size(best.mean)}</b> levels a round.${champ && fair ? ` Among ${r.champs.length} different characters it wins <b>${pct(champ.win.mean)}</b> of whole matches, where an equal share is ${pct(fair)}.` : ''}`,
       `It is also the best answer at <b>${tables} of ${f.who.length - 1}</b> other tables, whatever style the rest of the table plays${safe ? ', and nobody else does better at a table full of them' : ''}. <a href="#town">Watch it take over a town</a>`,
+      ...(deep?.diff > deep?.ci ? [`With time to think each move through it gains another <b>${size(deep.diff)}</b>. That version is the coach on the <a href="#play">Play</a> page, and the toughest opponent there.`] : []),
     ], diverge(rows.map(x => ({ name: style(x.name), value: x.mean, ci: x.ci, tip: `<b>${style(x.name)}</b>, ${plus(x.mean)} ± ${x.ci.toFixed(2)} levels a round<br>${people.find(p => p.name === x.name)?.about ?? ''}` })), { label: 'What one player gains by style', show: plus, left: 170 }), cap(`Levels a round for one player who switches to this style, when everybody else plays like ${style(f.who[0])}`));
   }
 
@@ -91,13 +93,29 @@ export function found(r, people) {
   if (r.knowing) {
     // The one who sees every hand also tries every move, so the one who only does
     // that belongs in between.
-    const rows = [...r.knowing], think = r.versus?.find(f => f.with === 'search40');
+    const rows = [...r.knowing], think = r.thinking?.find(d => d.worlds === 40)?.rules;
     if (think) rows.splice(-1, 0, { ...think, title: 'Try every move on 40 possible deals' });
     const memory = rows[0], all = rows.at(-1);
     fact('What you can’t see is most of the game', [
       `Remembering every card is worth only <b>${size(memory.diff)}</b> levels a round to the tuned player, and being told who the friends are changes next to nothing.`,
       `${think ? `Trying out every move on possible deals is worth <b>${size(think.diff)}</b>. ` : ''}Doing that with all hands open is worth <b>${size(all.diff)}</b>, so guess who holds what before you guess who is on whose side.`,
     ], bars(rows.map(f => ({ name: f.title, value: Math.max(0, f.diff), shown: f.diff, tip: `${signed(f.diff, 3)} ± ${f.ci.toFixed(3)} levels a round<br>wins ${pct(f.winFrom)} → ${pct(f.winTo)}` })), { label: 'What information is worth in levels a round', show: (v, x) => plus(x ? x.shown : v), left: 290 }), cap('Levels a round for one player'));
+  }
+
+  if (r.thinking && instinct) {
+    const t = r.thinking, last = t.at(-1), off = d => Math.abs(d.rules.diff - instinct.diff), same = t.filter(d => off(d) < d.rules.ci).sort((a, b) => off(a) - off(b))[0];
+    const start = { rules: { diff: 0, ci: 0 }, network: instinct }, from = { rules: 0, network: instinct.diff };
+    const line = (key, name, color) => ({ name, end: name, color, points: [start[key], ...t.map(d => ({ ...d[key], diff: from[key] + d[key].diff }))].map((f, i) => ({ at: i, v: f.diff, ci: f.ci })) });
+    const both = [line('network', 'Network', INK.gold), line('rules', 'Tuned rules', INK.grey)], all = both.flatMap(l => l.points);
+    const adds = (f, name) => `${name} gains ${plus(f.diff)} ± ${f.ci.toFixed(2)} on its instinct, wins ${pct(f.winFrom)} → ${pct(f.winTo)}`;
+    fact('Think before you play', [
+      `The calculating players deal the hidden cards in ${last.worlds} ways that fit what they know, play their best ideas out on all of them, and choose what does best on average. That is worth <b>${size(last.rules.diff)}</b> levels a round to somebody who otherwise follows the tuned rules${last.network.diff > last.network.ci ? `, and another <b>${size(last.network.diff)}</b> to the network` : '. The network hardly gains by it: its instinct already says the same'}.`,
+      `${same ? `The instinct of the network is about as good as working out ${same.worlds} deals a move by the rules. ` : ''}You can do a little of this yourself: picture two or three ways the big cards could lie, and choose the play that works in most of them.`,
+    ], lines(both, {
+      label: 'Levels a round by deals played out before every move', width: 640, height: 260, right: 96, low: Math.min(0, ...all.map(p => p.v - p.ci)), high: Math.ceil(Math.max(...all.map(p => p.v + p.ci)) * 10) / 10, count: t.length + 1, show: plus,
+      ticks: [{ at: 0, text: 'instinct' }, ...t.map((d, i) => ({ at: i + 1, text: d.worlds }))],
+      tip: i => (i ? `<b>${t[i - 1].worlds} deals a move</b><br>${adds(t[i - 1].network, 'The network')}<br>${adds(t[i - 1].rules, 'A player by the rules')}` : `<b>On instinct</b><br>The network is ${plus(instinct.diff)} ± ${instinct.ci.toFixed(2)} levels a round better than the tuned rules`),
+    }), cap('Levels a round for one player among the tuned rules, by the deals played out before every move'));
   }
 
   if (r.habits) {
@@ -108,15 +126,16 @@ export function found(r, people) {
     const as = scope => r.versus?.find(f => f.scope === scope && f.with === 'learned'), lord = as('landlord'), friend = as('friend');
     const roles = [lord && lord.diff > lord.ci ? `As landlord it wins <b>${pct(lord.winTo)}</b> of its rounds where the rules win ${pct(lord.winFrom)}.` : '', friend && friend.diff < -friend.ci ? `As a friend it is selfish: it shows itself early, which is good for its own levels and costs the landlord’s team <b>${size(friend.diff)}</b> a round.` : ''].filter(Boolean);
     const habit = name => r.habits.rows.find(h => h.name === name)?.mean, buried = habit('Points buried'), last = habit('Its side wins the last trick'), alone = r.versus?.find(f => f.with === 'learned:bury');
-    if (buried && last && alone && buried[1] > buried[0] + 2 && last[1] > last[0] + 5 && alone.diff < -alone.ci) {
+    if (buried && last && alone && buried[1] > buried[0] + 2 && last[1] > last[0] + 5 && alone.diff < alone.ci) {
       fact('Only bury points you can defend', [
         `The network buries <b>${buried[1].toFixed(1)}</b> points where the rules bury ${buried[0].toFixed(1)}. It can afford to: it keeps more trumps for the end, and its side wins the last trick <b>${Math.round(last[1])}%</b> of the time instead of ${Math.round(last[0])}%.`,
-        `Copying only the bury costs the rules <b>${size(alone.diff)}</b> levels a round. The parts of a strategy have to fit together.`,
+        `Copying only the bury ${alone.diff < -alone.ci ? `costs the rules <b>${size(alone.diff)}</b> levels a round` : 'gains the rules nothing'}. The parts of a strategy have to fit together.`,
       ], bars([{ name: 'Network', value: last[1] / 100, tip: `Buries ${buried[1].toFixed(1)} points` }, { name: 'Tuned rules', value: last[0] / 100, on: false, tip: `Bury ${buried[0].toFixed(1)} points` }], { label: 'How often the landlord’s side wins the last trick', show: v => pct(v), top: 1, left: 130 }), cap('How often the landlord’s side wins the last trick'));
     }
     fact('What the network does differently', [
       'It knows what the tuned rules would do and learned by itself when something else ends better. These are the habits it came up with.', ...(roles.length ? [roles.join(' ')] : []),
     ], t);
   }
+
   return out;
 }

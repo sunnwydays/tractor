@@ -43,6 +43,13 @@ func TestStudies(t *testing.T) {
 			t.Errorf("%+v", c)
 		}
 	})
+	t.Run("thinking", func(t *testing.T) {
+		t.Parallel()
+		d, err := StudyDepth(cfg, 3, 1, 60)
+		if err != nil || d.Rules.N != 60 || d.Rules.CI == 0 || d.Network.N != 150 || d.Network.CI == 0 {
+			t.Errorf("%+v %v", d, err)
+		}
+	})
 	t.Run("fields", func(t *testing.T) {
 		t.Parallel()
 		mei, _ := FindCharacter("Mei")
